@@ -33,3 +33,43 @@ This project is designed for **cybersecurity learning, detection engineering exp
   * source IP
   * severity
   * ev
+ 
+  * ## Architecture
+                +-------------------+
+                |   Security Logs   |
+                |  (Syslog / Auth)  |
+                +---------+---------+
+                          |
+                          v
+                +-------------------+
+                |     Log Parser     |
+                |  Regex Extraction  |
+                +---------+---------+
+                          |
+                          v
+                +-------------------+
+                |  Detection Rules   |
+                |  MITRE ATT&CK Map  |
+                +---------+---------+
+                          |
+                          v
+                +-------------------+
+                | Correlation Engine |
+                | Attack Chain Logic |
+                +---------+---------+
+                          |
+                          v
+                +-------------------+
+                | Incident Generator |
+                +---------+---------+
+                          |
+                          v
+                +-------------------+
+                |   WebSocket API    |
+                +---------+---------+
+                          |
+                          v
+                +-------------------+
+                |   SOC Dashboard    |
+                |   (Frontend UI)    |
+                +-------------------+
