@@ -1,0 +1,1654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SENTINEL // Enterprise SIEM</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --void: #020408;
+    --abyss: #050b12;
+    --deep: #091520;
+    --surface: #0d1f2d;
+    --panel: #0f2535;
+    --border: #1a3a52;
+    --border-bright: #1e4d6b;
+    --ice: #7dd3fc;
+    --frost: #bae6fd;
+    --blizzard: #e0f2fe;
+    --critical: #ef4444;
+    --warn: #f97316;
+    --ok: #22d3ee;
+    --green: #4ade80;
+    --purple: #a78bfa;
+    --text-dim: #4a7a9b;
+    --text-mid: #7badc4;
+    --text: #a8d4e8;
+    --text-bright: #cde8f5;
+    --glow: rgba(125, 211, 252, 0.15);
+    --glow-strong: rgba(125, 211, 252, 0.35);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--void);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* ── SNOW CANVAS ── */
+  #snowCanvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* ── SCANLINE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.04) 2px,
+      rgba(0,0,0,0.04) 4px
+    );
+    pointer-events: none;
+    z-index: 998;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    background: linear-gradient(90deg, var(--abyss), var(--deep) 60%, var(--abyss));
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    z-index: 10;
+  }
+
+  .header::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--ice), transparent);
+    opacity: 0.5;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-mark {
+    width: 36px; height: 36px;
+    border: 2px solid var(--ice);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    background: var(--glow);
+    animation: hexPulse 3s ease-in-out infinite;
+  }
+
+  @keyframes hexPulse {
+    0%, 100% { box-shadow: 0 0 8px var(--glow-strong); }
+    50% { box-shadow: 0 0 20px var(--glow-strong), 0 0 40px var(--glow); }
+  }
+
+  .logo-mark::before {
+    content: 'S';
+    font-family: 'Orbitron', monospace;
+    font-weight: 900;
+    font-size: 16px;
+    color: var(--ice);
+  }
+
+  .logo-text { line-height: 1; }
+  .logo-name {
+    font-family: 'Orbitron', monospace;
+    font-weight: 900;
+    font-size: 18px;
+    color: var(--frost);
+    letter-spacing: 4px;
+    text-shadow: 0 0 20px rgba(125,211,252,0.6);
+  }
+
+  .logo-sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    margin-top: 2px;
+  }
+
+  .header-center {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .status-strip {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: blink 2s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .status-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--green);
+    letter-spacing: 2px;
+  }
+
+  .clock {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 20px;
+    color: var(--frost);
+    text-shadow: 0 0 15px rgba(125,211,252,0.5);
+    letter-spacing: 2px;
+  }
+
+  .header-right {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .hdr-btn {
+    padding: 5px 14px;
+    border: 1px solid var(--border-bright);
+    background: transparent;
+    color: var(--text-mid);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+  }
+
+  .hdr-btn:hover, .hdr-btn.active {
+    background: var(--glow);
+    color: var(--ice);
+    border-color: var(--ice);
+    box-shadow: 0 0 12px var(--glow);
+  }
+
+  /* ── ALERT TICKER ── */
+  .ticker {
+    background: var(--abyss);
+    border-bottom: 1px solid var(--border);
+    padding: 6px 0;
+    overflow: hidden;
+    position: relative;
+    z-index: 10;
+  }
+
+  .ticker-inner {
+    display: flex;
+    animation: ticker 45s linear infinite;
+    white-space: nowrap;
+    gap: 60px;
+  }
+
+  @keyframes ticker {
+    0% { transform: translateX(100vw); }
+    100% { transform: translateX(-100%); }
+  }
+
+  .ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+
+  .ticker-item.crit { color: var(--critical); }
+  .ticker-item.warn { color: var(--warn); }
+  .ticker-item.info { color: var(--ok); }
+  .ticker-item.ok { color: var(--green); }
+
+  /* ── MAIN GRID ── */
+  .main {
+    display: grid;
+    grid-template-columns: 260px 1fr 300px;
+    grid-template-rows: auto 1fr auto;
+    height: calc(100vh - 84px);
+    gap: 1px;
+    background: var(--border);
+    position: relative;
+    z-index: 5;
+  }
+
+  /* ── PANEL BASE ── */
+  .panel {
+    background: var(--abyss);
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border-bright), transparent);
+  }
+
+  .panel-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ice);
+    letter-spacing: 3px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-shadow: 0 0 10px rgba(125,211,252,0.4);
+  }
+
+  .panel-title::before {
+    content: '';
+    width: 3px; height: 12px;
+    background: var(--ice);
+    box-shadow: 0 0 8px var(--ice);
+  }
+
+  /* ── LEFT COLUMN ── */
+  .col-left {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    background: var(--border);
+    grid-row: span 2;
+  }
+
+  /* THREAT LEVEL */
+  .threat-level {
+    padding: 20px 16px;
+    background: var(--abyss);
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .threat-title {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+  }
+
+  .threat-ring {
+    width: 100px; height: 100px;
+    margin: 0 auto 12px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .threat-ring svg {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .threat-ring circle {
+    fill: none;
+    stroke-width: 6;
+  }
+
+  .threat-ring .bg-circle { stroke: var(--deep); }
+
+  .threat-ring .fill-circle {
+    stroke: var(--warn);
+    stroke-dasharray: 251.2;
+    stroke-dashoffset: 75;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px var(--warn));
+    animation: ringLoad 2s ease-out forwards;
+  }
+
+  @keyframes ringLoad {
+    from { stroke-dashoffset: 251.2; }
+    to { stroke-dashoffset: 75; }
+  }
+
+  .threat-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--warn);
+    text-shadow: 0 0 20px rgba(249,115,22,0.7);
+    line-height: 1;
+  }
+
+  .threat-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--warn);
+    margin-top: 2px;
+  }
+
+  .threat-badge {
+    display: inline-block;
+    padding: 3px 12px;
+    border: 1px solid var(--warn);
+    color: var(--warn);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    background: rgba(249,115,22,0.08);
+    clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+    margin-top: 8px;
+    animation: badgePulse 2s ease-in-out infinite;
+  }
+
+  @keyframes badgePulse {
+    0%, 100% { box-shadow: 0 0 6px rgba(249,115,22,0.3); }
+    50% { box-shadow: 0 0 16px rgba(249,115,22,0.6); }
+  }
+
+  /* STAT CARDS */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 16px;
+    background: var(--abyss);
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 10px 12px;
+    position: relative;
+    overflow: hidden;
+    cursor: default;
+    transition: all 0.2s;
+  }
+
+  .stat-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .stat-card.c::after { background: var(--critical); box-shadow: 0 0 6px var(--critical); }
+  .stat-card.w::after { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+  .stat-card.n::after { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .stat-card.g::after { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+  .stat-card:hover { border-color: var(--border-bright); background: var(--panel); }
+
+  .stat-num {
+    font-family: 'Orbitron', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--frost);
+    line-height: 1;
+  }
+
+  .stat-card.c .stat-num { color: var(--critical); text-shadow: 0 0 12px rgba(239,68,68,0.5); }
+  .stat-card.w .stat-num { color: var(--warn); text-shadow: 0 0 12px rgba(249,115,22,0.5); }
+  .stat-card.n .stat-num { color: var(--ok); text-shadow: 0 0 12px rgba(34,211,238,0.5); }
+  .stat-card.g .stat-num { color: var(--green); text-shadow: 0 0 12px rgba(74,222,128,0.4); }
+
+  .stat-lbl {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+    margin-top: 4px;
+    text-transform: uppercase;
+  }
+
+  .stat-delta {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    position: absolute;
+    top: 8px; right: 8px;
+  }
+
+  .stat-delta.up { color: var(--critical); }
+  .stat-delta.dn { color: var(--green); }
+
+  /* AGENTS */
+  .agents-panel {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    background: var(--abyss);
+  }
+
+  .agents-panel::-webkit-scrollbar { width: 3px; }
+  .agents-panel::-webkit-scrollbar-track { background: var(--deep); }
+  .agents-panel::-webkit-scrollbar-thumb { background: var(--border-bright); }
+
+  .agent-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    margin-bottom: 4px;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+  }
+
+  .agent-row:hover {
+    border-color: var(--border);
+    background: var(--surface);
+  }
+
+  .agent-row.selected {
+    border-color: var(--ice);
+    background: var(--glow);
+  }
+
+  .agent-indicator {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .agent-indicator.online { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 3s infinite; }
+  .agent-indicator.warn { background: var(--warn); box-shadow: 0 0 6px var(--warn); animation: blink 1.5s infinite; }
+  .agent-indicator.offline { background: var(--text-dim); }
+
+  .agent-info { flex: 1; min-width: 0; }
+
+  .agent-name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--text-bright);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .agent-meta {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .agent-score {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .agent-score.ok { color: var(--green); }
+  .agent-score.med { color: var(--warn); }
+  .agent-score.hi { color: var(--critical); }
+
+  /* ── CENTER ── */
+  .col-center {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    background: var(--border);
+  }
+
+  /* EVENT LOG */
+  .event-log {
+    flex: 1;
+    overflow-y: auto;
+    background: var(--void);
+    padding: 0;
+  }
+
+  .event-log::-webkit-scrollbar { width: 3px; }
+  .event-log::-webkit-scrollbar-track { background: var(--deep); }
+  .event-log::-webkit-scrollbar-thumb { background: var(--border-bright); }
+
+  .log-header {
+    display: grid;
+    grid-template-columns: 160px 60px 120px 1fr 80px;
+    gap: 8px;
+    padding: 8px 16px;
+    background: var(--deep);
+    border-bottom: 1px solid var(--border);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  .log-row {
+    display: grid;
+    grid-template-columns: 160px 60px 120px 1fr 80px;
+    gap: 8px;
+    padding: 6px 16px;
+    border-bottom: 1px solid rgba(26,58,82,0.4);
+    cursor: pointer;
+    transition: background 0.1s;
+    align-items: center;
+    animation: rowIn 0.3s ease-out;
+  }
+
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateX(-8px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .log-row:hover { background: var(--surface); }
+
+  .log-row.level-critical {
+    border-left: 2px solid var(--critical);
+    background: rgba(239,68,68,0.04);
+  }
+
+  .log-row.level-high {
+    border-left: 2px solid var(--warn);
+    background: rgba(249,115,22,0.03);
+  }
+
+  .log-row.level-medium {
+    border-left: 2px solid var(--ok);
+  }
+
+  .log-row.level-low {
+    border-left: 2px solid var(--border);
+  }
+
+  .log-time {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  .log-level {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-align: center;
+    padding: 2px 4px;
+    clip-path: polygon(4px 0%, 100% 0%, calc(100% - 4px) 100%, 0% 100%);
+  }
+
+  .log-level.CRIT { background: rgba(239,68,68,0.2); color: var(--critical); }
+  .log-level.HIGH { background: rgba(249,115,22,0.2); color: var(--warn); }
+  .log-level.MED { background: rgba(34,211,238,0.15); color: var(--ok); }
+  .log-level.LOW { background: rgba(74,222,128,0.1); color: var(--green); }
+  .log-level.INFO { background: rgba(167,139,250,0.12); color: var(--purple); }
+
+  .log-src {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-mid);
+  }
+
+  .log-msg {
+    font-size: 11px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 500;
+  }
+
+  .log-rule {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    text-align: right;
+  }
+
+  /* EVENT CHART */
+  .chart-panel {
+    height: 140px;
+    background: var(--abyss);
+    padding: 12px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .chart-canvas-wrap {
+    width: 100%;
+    height: 80px;
+    position: relative;
+  }
+
+  canvas.sparkline {
+    width: 100%;
+    height: 100%;
+  }
+
+  .chart-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+  }
+
+  .chart-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 8px;
+    color: var(--text-dim);
+  }
+
+  /* ── RIGHT COLUMN ── */
+  .col-right {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    background: var(--border);
+    grid-row: span 2;
+  }
+
+  /* GEO MAP */
+  .geo-panel {
+    background: var(--abyss);
+    padding: 14px;
+    height: 220px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .map-svg-wrap {
+    width: 100%;
+    height: 155px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  .map-placeholder {
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--border);
+    background: var(--deep);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .map-grid-lines {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(30,77,107,0.3) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(30,77,107,0.3) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  .attack-node {
+    position: absolute;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--critical);
+    box-shadow: 0 0 10px var(--critical), 0 0 20px rgba(239,68,68,0.5);
+    animation: nodePulse 2s ease-in-out infinite;
+    cursor: pointer;
+  }
+
+  .attack-node.safe {
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+  }
+
+  @keyframes nodePulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.8); opacity: 0.6; }
+  }
+
+  .attack-ring {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 20px; height: 20px;
+    border: 1px solid var(--critical);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    animation: ringExpand 2s ease-out infinite;
+    opacity: 0;
+  }
+
+  @keyframes ringExpand {
+    0% { width: 8px; height: 8px; opacity: 0.8; }
+    100% { width: 50px; height: 50px; opacity: 0; }
+  }
+
+  /* THREAT INTEL */
+  .intel-panel {
+    background: var(--abyss);
+    padding: 14px;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .intel-panel::-webkit-scrollbar { width: 3px; }
+  .intel-panel::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .intel-item {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .intel-item::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 2px; height: 100%;
+  }
+
+  .intel-item.crit::before { background: var(--critical); }
+  .intel-item.warn::before { background: var(--warn); }
+  .intel-item.info::before { background: var(--ok); }
+
+  .intel-item:hover { background: var(--surface); border-color: var(--border-bright); }
+
+  .intel-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 4px;
+  }
+
+  .intel-type {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+  }
+
+  .intel-time {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+
+  .intel-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-bright);
+    margin-bottom: 2px;
+    font-family: 'Rajdhani', sans-serif;
+  }
+
+  .intel-detail {
+    font-size: 10px;
+    color: var(--text-dim);
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  /* RULE MATCHES */
+  .rules-panel {
+    background: var(--abyss);
+    padding: 14px;
+    height: 160px;
+    overflow: hidden;
+  }
+
+  .rule-bar-wrap { margin-bottom: 8px; }
+
+  .rule-bar-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 3px;
+  }
+
+  .rule-name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-mid);
+    letter-spacing: 1px;
+  }
+
+  .rule-count {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--frost);
+  }
+
+  .rule-bar-bg {
+    height: 4px;
+    background: var(--deep);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .rule-bar-fill {
+    height: 100%;
+    transition: width 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+  }
+
+  .rule-bar-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    width: 20px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4));
+  }
+
+  /* BOTTOM BAR */
+  .bottom-bar {
+    grid-column: 1 / -1;
+    background: var(--abyss);
+    border-top: 1px solid var(--border);
+    padding: 8px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1.5px;
+  }
+
+  .bottom-stats {
+    display: flex;
+    gap: 24px;
+  }
+
+  .bottom-stat span { color: var(--ice); }
+  .bottom-stat.alert span { color: var(--critical); }
+
+  .connection-status {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .conn-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .conn-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+  }
+
+  .conn-dot.on { background: var(--green); box-shadow: 0 0 5px var(--green); }
+  .conn-dot.off { background: var(--text-dim); }
+
+  /* PROGRESS BARS IN CHART */
+  .mini-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 60px;
+    padding: 0 2px;
+  }
+
+  .mini-bar {
+    flex: 1;
+    background: linear-gradient(180deg, var(--ice), rgba(125,211,252,0.3));
+    border-radius: 1px 1px 0 0;
+    transition: height 0.5s ease;
+    position: relative;
+    min-height: 2px;
+    box-shadow: 0 0 4px rgba(125,211,252,0.3);
+  }
+
+  .mini-bar.crit {
+    background: linear-gradient(180deg, var(--critical), rgba(239,68,68,0.3));
+    box-shadow: 0 0 4px rgba(239,68,68,0.3);
+  }
+
+  .mini-bar.warn {
+    background: linear-gradient(180deg, var(--warn), rgba(249,115,22,0.3));
+    box-shadow: 0 0 4px rgba(249,115,22,0.3);
+  }
+
+  .chart-info {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 8px;
+    align-items: center;
+  }
+
+  .chart-metric {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .chart-metric-dot {
+    width: 6px; height: 6px;
+    border-radius: 1px;
+  }
+
+  .chart-metric-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .chart-metric-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--frost);
+    margin-left: 4px;
+  }
+
+  /* SNOW FROST ON PANELS */
+  .panel.frost-accent::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 60px; height: 60px;
+    background: radial-gradient(ellipse at top right, rgba(125,211,252,0.06), transparent 70%);
+    pointer-events: none;
+  }
+
+  /* ANIMATED LOG AREA label */
+  .log-panel-header {
+    background: var(--deep);
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .log-controls {
+    display: flex;
+    gap: 8px;
+  }
+
+  .log-btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.15s;
+    clip-path: polygon(4px 0%, 100% 0%, calc(100% - 4px) 100%, 0% 100%);
+  }
+
+  .log-btn:hover, .log-btn.active {
+    border-color: var(--ice);
+    color: var(--ice);
+    background: var(--glow);
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--green);
+    letter-spacing: 2px;
+  }
+
+  .live-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    animation: blink 1s infinite;
+  }
+
+  /* WAZUH/SPLUNK labels */
+  .source-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    clip-path: polygon(4px 0%, 100% 0%, calc(100% - 4px) 100%, 0% 100%);
+  }
+
+  .source-tag.wazuh { border-color: #7c3aed; color: #a78bfa; background: rgba(124,58,237,0.08); }
+  .source-tag.splunk { border-color: #0ea5e9; color: #38bdf8; background: rgba(14,165,233,0.08); }
+</style>
+</head>
+<body>
+
+<canvas id="snowCanvas"></canvas>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-mark"></div>
+    <div class="logo-text">
+      <div class="logo-name">SENTINEL</div>
+      <div class="logo-sub">ENTERPRISE SIEM // THREAT OPERATIONS CENTER</div>
+    </div>
+  </div>
+  <div class="header-center">
+    <div class="status-strip">
+      <div class="status-dot"></div>
+      <div class="status-label">ALL SYSTEMS NOMINAL</div>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+  <div class="header-right">
+    <span class="source-tag wazuh">● WAZUH</span>
+    <span class="source-tag splunk">● SPLUNK</span>
+    <button class="hdr-btn active">OVERVIEW</button>
+    <button class="hdr-btn">INCIDENTS</button>
+    <button class="hdr-btn">RULES</button>
+    <button class="hdr-btn">REPORTS</button>
+  </div>
+</header>
+
+<!-- TICKER -->
+<div class="ticker">
+  <div class="ticker-inner" id="ticker">
+    <span class="ticker-item crit">⬛ CRIT [07:32:11] BRUTE FORCE DETECTED — 192.168.44.12 → AUTH SERVER — RULE 5710</span>
+    <span class="ticker-item warn">▲ HIGH [07:31:58] PRIVESC ATTEMPT — PROC: sudo — HOST: db-prod-02 — RULE 8502</span>
+    <span class="ticker-item info">● MED [07:31:42] LATERAL MOVE INDICATOR — SMB SCAN — SRC: 10.0.5.99</span>
+    <span class="ticker-item ok">✓ LOW [07:31:20] FIREWALL RULE UPDATED — POLICY: BLOCK-EXTERNAL-22</span>
+    <span class="ticker-item warn">▲ HIGH [07:30:55] ANOMALOUS LOGIN — GEO: CN → EXPECTED: US — USER: j.rivers</span>
+    <span class="ticker-item crit">⬛ CRIT [07:30:41] RANSOMWARE SIGNATURE — RULE 550 MATCHED — ENDPOINT: ws-finance-07</span>
+    <span class="ticker-item info">● MED [07:30:18] DNS EXFILTRATION PATTERN — HIGH QUERY FREQ — HOST: wkst-dev-11</span>
+    <span class="ticker-item ok">✓ INFO [07:29:55] PATCH DEPLOYED — CVE-2024-1337 — 12 HOSTS UPDATED</span>
+    <!-- duplicate for seamless loop -->
+    <span class="ticker-item crit">⬛ CRIT [07:32:11] BRUTE FORCE DETECTED — 192.168.44.12 → AUTH SERVER — RULE 5710</span>
+    <span class="ticker-item warn">▲ HIGH [07:31:58] PRIVESC ATTEMPT — PROC: sudo — HOST: db-prod-02 — RULE 8502</span>
+    <span class="ticker-item info">● MED [07:31:42] LATERAL MOVE INDICATOR — SMB SCAN — SRC: 10.0.5.99</span>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- LEFT COLUMN -->
+  <div class="col-left">
+    <!-- Threat Level -->
+    <div class="threat-level">
+      <div class="threat-title">THREAT INDEX</div>
+      <div class="threat-ring">
+        <svg viewBox="0 0 90 90">
+          <circle class="bg-circle" cx="45" cy="45" r="40"/>
+          <circle class="fill-circle" cx="45" cy="45" r="40"/>
+        </svg>
+        <div>
+          <div class="threat-value">72</div>
+          <div class="threat-label">/100</div>
+        </div>
+      </div>
+      <div class="threat-badge">ELEVATED</div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stat-grid">
+      <div class="stat-card c">
+        <div class="stat-delta up" id="critDelta">+3 ▲</div>
+        <div class="stat-num" id="critCount">14</div>
+        <div class="stat-lbl">CRITICAL</div>
+      </div>
+      <div class="stat-card w">
+        <div class="stat-delta up" id="highDelta">+7 ▲</div>
+        <div class="stat-num" id="highCount">38</div>
+        <div class="stat-lbl">HIGH</div>
+      </div>
+      <div class="stat-card n">
+        <div class="stat-delta dn">-2 ▼</div>
+        <div class="stat-num" id="medCount">127</div>
+        <div class="stat-lbl">MEDIUM</div>
+      </div>
+      <div class="stat-card g">
+        <div class="stat-delta dn">-11 ▼</div>
+        <div class="stat-num" id="lowCount">853</div>
+        <div class="stat-lbl">LOW</div>
+      </div>
+    </div>
+
+    <!-- Agents -->
+    <div class="agents-panel">
+      <div class="panel-title">MONITORED AGENTS</div>
+      <div id="agentList"></div>
+    </div>
+  </div>
+
+  <!-- CENTER -->
+  <div class="col-center">
+
+    <!-- Chart Panel -->
+    <div class="chart-panel">
+      <div class="chart-info">
+        <div class="panel-title" style="margin-bottom:0">EVENT TIMELINE</div>
+        <div class="chart-metric" style="margin-left:auto">
+          <div class="chart-metric-dot" style="background:var(--critical)"></div>
+          <div class="chart-metric-label">CRITICAL</div>
+          <div class="chart-metric-val" id="evtCrit">14</div>
+        </div>
+        <div class="chart-metric">
+          <div class="chart-metric-dot" style="background:var(--warn)"></div>
+          <div class="chart-metric-label">HIGH</div>
+          <div class="chart-metric-val" id="evtHigh">38</div>
+        </div>
+        <div class="chart-metric">
+          <div class="chart-metric-dot" style="background:var(--ice)"></div>
+          <div class="chart-metric-label">EPS</div>
+          <div class="chart-metric-val" id="eps">847</div>
+        </div>
+      </div>
+      <div class="mini-bars" id="miniBars"></div>
+      <div class="chart-labels" id="chartLabels"></div>
+    </div>
+
+    <!-- Log Stream -->
+    <div class="log-panel-header">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="panel-title" style="margin-bottom:0">LIVE EVENT STREAM</div>
+        <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+      </div>
+      <div class="log-controls">
+        <button class="log-btn active">ALL</button>
+        <button class="log-btn">CRITICAL</button>
+        <button class="log-btn">HIGH</button>
+        <button class="log-btn">AUTH</button>
+        <button class="log-btn">NETWORK</button>
+        <button class="log-btn">⏸ PAUSE</button>
+      </div>
+    </div>
+    <div class="log-header">
+      <span>TIMESTAMP</span>
+      <span>LEVEL</span>
+      <span>SOURCE</span>
+      <span>EVENT DESCRIPTION</span>
+      <span style="text-align:right">RULE ID</span>
+    </div>
+    <div class="event-log" id="logStream"></div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="col-right">
+    <!-- Geo -->
+    <div class="geo-panel">
+      <div class="panel-title">ATTACK ORIGIN MAP</div>
+      <div class="map-svg-wrap">
+        <div class="map-placeholder" id="geoMap">
+          <div class="map-grid-lines"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rule Matches -->
+    <div class="rules-panel">
+      <div class="panel-title">TOP RULE MATCHES</div>
+      <div id="ruleBars"></div>
+    </div>
+
+    <!-- Threat Intel -->
+    <div class="intel-panel">
+      <div class="panel-title">THREAT INTELLIGENCE</div>
+      <div id="intelList"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottom-bar">
+    <div class="bottom-stats">
+      <div class="bottom-stat">INGESTION RATE <span id="ingestRate">12,847</span> EPS</div>
+      <div class="bottom-stat">INDEXED TODAY <span id="indexed">2.4 TB</span></div>
+      <div class="bottom-stat alert">OPEN INCIDENTS <span id="openInc">7</span></div>
+      <div class="bottom-stat">UPTIME <span>99.97%</span></div>
+      <div class="bottom-stat">CORRELATION ENGINE <span>ACTIVE</span></div>
+    </div>
+    <div class="connection-status">
+      <div class="conn-item"><div class="conn-dot on"></div>WAZUH MANAGER</div>
+      <div class="conn-item"><div class="conn-dot on"></div>SPLUNK HEC</div>
+      <div class="conn-item"><div class="conn-dot on"></div>ELASTICSEARCH</div>
+      <div class="conn-item"><div class="conn-dot off"></div>MISP FEED</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── SNOW ENGINE ──
+(function() {
+  const canvas = document.getElementById('snowCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  canvas.width = W;
+  canvas.height = H;
+
+  window.addEventListener('resize', () => {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+  });
+
+  // Snow particle types: classic flakes + hex data fragments + binary drops
+  const CHARS = '01ABCDEF0123456789'.split('');
+
+  class Flake {
+    constructor() { this.reset(true); }
+    reset(init = false) {
+      this.x = Math.random() * W;
+      this.y = init ? Math.random() * H : -20;
+      this.size = Math.random() * 3 + 1;
+      this.speed = Math.random() * 1.2 + 0.3;
+      this.drift = (Math.random() - 0.5) * 0.5;
+      this.opacity = Math.random() * 0.6 + 0.1;
+      this.type = Math.random() < 0.4 ? 'circle' : Math.random() < 0.5 ? 'char' : 'hex';
+      this.char = CHARS[Math.floor(Math.random() * CHARS.length)];
+      this.rotation = Math.random() * Math.PI * 2;
+      this.rotSpeed = (Math.random() - 0.5) * 0.04;
+      this.glowColor = Math.random() < 0.7
+        ? `rgba(125,211,252,${this.opacity})`
+        : Math.random() < 0.5
+          ? `rgba(239,68,68,${this.opacity * 0.8})`
+          : `rgba(74,222,128,${this.opacity * 0.7})`;
+    }
+    update() {
+      this.y += this.speed;
+      this.x += this.drift;
+      this.rotation += this.rotSpeed;
+      if (this.y > H + 20) this.reset();
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.globalAlpha = this.opacity;
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.rotation);
+
+      if (this.type === 'circle') {
+        ctx.beginPath();
+        ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = this.glowColor;
+        ctx.shadowColor = this.glowColor;
+        ctx.shadowBlur = this.size * 3;
+        ctx.fill();
+      } else if (this.type === 'char') {
+        ctx.font = `${this.size * 5}px Share Tech Mono, monospace`;
+        ctx.fillStyle = this.glowColor;
+        ctx.shadowColor = this.glowColor;
+        ctx.shadowBlur = 8;
+        ctx.textAlign = 'center';
+        ctx.fillText(this.char, 0, 0);
+      } else {
+        // Hex snowflake
+        ctx.strokeStyle = this.glowColor;
+        ctx.shadowColor = this.glowColor;
+        ctx.shadowBlur = 6;
+        ctx.lineWidth = 0.8;
+        const r = this.size + 1;
+        for (let i = 0; i < 6; i++) {
+          const angle = (Math.PI / 3) * i;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+          ctx.stroke();
+          // branch
+          const bx = Math.cos(angle) * r * 0.6;
+          const by = Math.sin(angle) * r * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(angle + Math.PI/2) * r * 0.3, by + Math.sin(angle + Math.PI/2) * r * 0.3);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(angle - Math.PI/2) * r * 0.3, by + Math.sin(angle - Math.PI/2) * r * 0.3);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  // Large accent flakes
+  class BigFlake extends Flake {
+    reset(init = false) {
+      super.reset(init);
+      this.size = Math.random() * 5 + 4;
+      this.speed = Math.random() * 0.5 + 0.1;
+      this.opacity = Math.random() * 0.3 + 0.05;
+      this.type = 'hex';
+    }
+  }
+
+  const flakes = [];
+  for (let i = 0; i < 200; i++) flakes.push(new Flake());
+  for (let i = 0; i < 20; i++) flakes.push(new BigFlake());
+
+  // Occasional scan line flash
+  let scanY = -100;
+  let scanActive = false;
+  setInterval(() => { scanActive = true; scanY = 0; }, 8000);
+
+  function animate() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Scan line
+    if (scanActive) {
+      const grad = ctx.createLinearGradient(0, scanY - 30, 0, scanY + 30);
+      grad.addColorStop(0, 'transparent');
+      grad.addColorStop(0.5, 'rgba(125,211,252,0.03)');
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, scanY - 30, W, 60);
+      scanY += 4;
+      if (scanY > H + 60) scanActive = false;
+    }
+
+    flakes.forEach(f => { f.update(); f.draw(ctx); });
+    requestAnimationFrame(animate);
+  }
+  animate();
+})();
+
+// ── CLOCK ──
+function updateClock() {
+  const now = new Date();
+  const t = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(n => String(n).padStart(2,'0')).join(':');
+  document.getElementById('clock').textContent = t;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── AGENTS ──
+const agents = [
+  { name:'auth-server-01', ip:'10.0.1.10', os:'Linux 5.15', status:'online', score:88 },
+  { name:'db-prod-01', ip:'10.0.1.22', os:'Linux 5.15', status:'online', score:72 },
+  { name:'db-prod-02', ip:'10.0.1.23', os:'Linux 5.15', status:'warn', score:41 },
+  { name:'ws-finance-07', ip:'10.0.3.47', os:'Windows 11', status:'warn', score:29 },
+  { name:'wkst-dev-11', ip:'10.0.4.11', os:'Windows 11', status:'online', score:65 },
+  { name:'edge-gw-01', ip:'192.168.1.1', os:'FortiOS 7.4', status:'online', score:93 },
+  { name:'k8s-master-01', ip:'10.0.2.5', os:'Linux 6.1', status:'online', score:80 },
+  { name:'k8s-node-03', ip:'10.0.2.8', os:'Linux 6.1', status:'online', score:77 },
+  { name:'mail-srv-01', ip:'10.0.1.50', os:'Linux 5.15', status:'online', score:85 },
+  { name:'vpn-gw-01', ip:'192.168.1.5', os:'Linux 5.15', status:'offline', score:0 },
+];
+
+const agentList = document.getElementById('agentList');
+agents.forEach((a, i) => {
+  const sc = a.score < 50 ? 'hi' : a.score < 75 ? 'med' : 'ok';
+  const row = document.createElement('div');
+  row.className = `agent-row${i === 2 ? ' selected' : ''}`;
+  row.innerHTML = `
+    <div class="agent-indicator ${a.status}"></div>
+    <div class="agent-info">
+      <div class="agent-name">${a.name}</div>
+      <div class="agent-meta">${a.ip} · ${a.os}</div>
+    </div>
+    <div class="agent-score ${sc}">${a.score > 0 ? a.score : '—'}</div>
+  `;
+  row.addEventListener('click', () => {
+    document.querySelectorAll('.agent-row').forEach(r => r.classList.remove('selected'));
+    row.classList.add('selected');
+  });
+  agentList.appendChild(row);
+});
+
+// ── MINI BAR CHART ──
+const times = [];
+const now = new Date();
+for (let i = 23; i >= 0; i--) {
+  const t = new Date(now - i * 5 * 60000);
+  times.push(`${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`);
+}
+
+const barData = Array.from({length:24}, () => ({
+  h: Math.floor(Math.random() * 90) + 5,
+  type: Math.random() < 0.12 ? 'crit' : Math.random() < 0.25 ? 'warn' : 'norm'
+}));
+
+const miniBars = document.getElementById('miniBars');
+const chartLabels = document.getElementById('chartLabels');
+
+barData.forEach((d, i) => {
+  const bar = document.createElement('div');
+  bar.className = `mini-bar ${d.type}`;
+  bar.style.height = d.h + '%';
+  bar.title = `${times[i]}: ${Math.floor(d.h * 12)} events`;
+  miniBars.appendChild(bar);
+});
+
+// Show every 4th label
+times.forEach((t, i) => {
+  const lbl = document.createElement('div');
+  lbl.className = 'chart-label';
+  lbl.textContent = i % 4 === 0 ? t : '';
+  chartLabels.appendChild(lbl);
+});
+
+// ── LOG STREAM ──
+const logData = [
+  { level:'CRIT', src:'10.4.2.19', msg:'Multiple failed SSH authentication — brute force pattern', rule:'5710', agent:'auth-server-01' },
+  { level:'HIGH', src:'db-prod-02', msg:'Privilege escalation attempt via sudo injection', rule:'8502', agent:'db-prod-02' },
+  { level:'HIGH', src:'10.0.5.99', msg:'SMB lateral movement scan detected across subnet', rule:'18107', agent:'edge-gw-01' },
+  { level:'CRIT', src:'ws-finance-07', msg:'Ransomware signature match — file encryption behavior', rule:'550', agent:'ws-finance-07' },
+  { level:'MED', src:'wkst-dev-11', msg:'Anomalous DNS query frequency — potential exfiltration', rule:'23502', agent:'wkst-dev-11' },
+  { level:'HIGH', src:'j.rivers@10.1.3.4', msg:'Geographic impossibility — login from CN, expected US', rule:'40112', agent:'auth-server-01' },
+  { level:'MED', src:'10.0.2.8', msg:'Kernel module loaded from non-standard path', rule:'11301', agent:'k8s-node-03' },
+  { level:'LOW', src:'edge-gw-01', msg:'Firewall policy updated — BLOCK-EXTERNAL-22 applied', rule:'502', agent:'edge-gw-01' },
+  { level:'INFO', src:'k8s-master-01', msg:'Pod evicted due to resource limit exceeded', rule:'90011', agent:'k8s-master-01' },
+  { level:'MED', src:'mail-srv-01', msg:'Unusual outbound SMTP volume — possible spam relay', rule:'31207', agent:'mail-srv-01' },
+  { level:'HIGH', src:'10.0.4.77', msg:'Shellcode-like pattern in process memory — YARA match', rule:'99103', agent:'wkst-dev-11' },
+  { level:'LOW', src:'db-prod-01', msg:'Backup job completed successfully — 847 GB archived', rule:'101', agent:'db-prod-01' },
+  { level:'CRIT', src:'192.168.44.12', msg:'Port scan sweep detected — 1024 ports in 4 seconds', rule:'5712', agent:'edge-gw-01' },
+  { level:'MED', src:'auth-server-01', msg:'Password policy bypass attempt via legacy endpoint', rule:'5302', agent:'auth-server-01' },
+  { level:'HIGH', src:'vpn-gw-01', msg:'Agent disconnected unexpectedly — last beacon 4m ago', rule:'7001', agent:'vpn-gw-01' },
+];
+
+function ts() {
+  const d = new Date();
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2,'0')).join(':') +
+    '.' + String(d.getMilliseconds()).padStart(3,'0');
+}
+
+const levelMap = { CRIT:'critical', HIGH:'high', MED:'medium', LOW:'low', INFO:'low' };
+const logStream = document.getElementById('logStream');
+let logPaused = false;
+
+function addLogRow(entry) {
+  if (logPaused) return;
+  const row = document.createElement('div');
+  row.className = `log-row level-${levelMap[entry.level] || 'low'}`;
+  row.innerHTML = `
+    <div class="log-time">${ts()}</div>
+    <div class="log-level ${entry.level}">${entry.level}</div>
+    <div class="log-src">${entry.src}</div>
+    <div class="log-msg">${entry.msg}</div>
+    <div class="log-rule">${entry.rule}</div>
+  `;
+  logStream.prepend(row);
+  // Keep max 60 rows
+  while (logStream.children.length > 60) logStream.removeChild(logStream.lastChild);
+}
+
+// Seed with all entries
+logData.slice().reverse().forEach(e => addLogRow(e));
+
+// Live simulation
+let idx = 0;
+setInterval(() => {
+  const entry = logData[idx % logData.length];
+  addLogRow(entry);
+  idx++;
+
+  // Bump counters occasionally
+  if (entry.level === 'CRIT') {
+    const el = document.getElementById('critCount');
+    el.textContent = parseInt(el.textContent) + 1;
+  }
+}, 3200);
+
+// Pause btn
+document.querySelectorAll('.log-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    if (this.textContent.includes('PAUSE')) {
+      logPaused = !logPaused;
+      this.textContent = logPaused ? '▶ RESUME' : '⏸ PAUSE';
+      this.classList.toggle('active', logPaused);
+    } else {
+      document.querySelectorAll('.log-btn').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+    }
+  });
+});
+
+// ── GEO MAP NODES ──
+const geoMap = document.getElementById('geoMap');
+const attackNodes = [
+  { x:15, y:35, safe:false, label:'CN' },
+  { x:22, y:25, safe:false, label:'RU' },
+  { x:72, y:40, safe:true, label:'US' },
+  { x:48, y:30, safe:false, label:'IR' },
+  { x:60, y:55, safe:true, label:'US' },
+  { x:35, y:22, safe:false, label:'KP' },
+  { x:82, y:48, safe:true, label:'US' },
+  { x:40, y:60, safe:false, label:'BR' },
+];
+
+attackNodes.forEach(n => {
+  const node = document.createElement('div');
+  node.className = `attack-node${n.safe ? ' safe' : ''}`;
+  node.style.left = n.x + '%';
+  node.style.top = n.y + '%';
+  node.title = n.label;
+  node.style.animationDelay = Math.random() * 2 + 's';
+
+  if (!n.safe) {
+    const ring = document.createElement('div');
+    ring.className = 'attack-ring';
+    ring.style.animationDelay = Math.random() * 2 + 's';
+    node.appendChild(ring);
+  }
+
+  geoMap.appendChild(node);
+});
+
+// ── RULE BARS ──
+const rules = [
+  { name:'5710 SSH Brute Force', count:847, pct:100, color:'var(--critical)' },
+  { name:'8502 Privilege Escalation', count:312, pct:37, color:'var(--warn)' },
+  { name:'550 Malware Signature', count:201, pct:24, color:'var(--critical)' },
+  { name:'18107 Lateral Movement', count:134, pct:16, color:'var(--warn)' },
+  { name:'40112 Geo Anomaly', count:89, pct:11, color:'var(--ok)' },
+];
+
+const ruleBars = document.getElementById('ruleBars');
+rules.forEach(r => {
+  const wrap = document.createElement('div');
+  wrap.className = 'rule-bar-wrap';
+  wrap.innerHTML = `
+    <div class="rule-bar-top">
+      <div class="rule-name">${r.name}</div>
+      <div class="rule-count">${r.count}</div>
+    </div>
+    <div class="rule-bar-bg">
+      <div class="rule-bar-fill" style="width:0%;background:${r.color};box-shadow:0 0 6px ${r.color}" data-w="${r.pct}"></div>
+    </div>
+  `;
+  ruleBars.appendChild(wrap);
+});
+
+setTimeout(() => {
+  document.querySelectorAll('.rule-bar-fill').forEach(b => {
+    b.style.width = b.dataset.w + '%';
+  });
+}, 300);
+
+// ── THREAT INTEL ──
+const intel = [
+  { type:'RANSOMWARE', time:'07:32', title:'LockBit 3.0 IOC Match', detail:'Hash: 4a2b8f91e...d3c', cls:'crit' },
+  { type:'APT GROUP', time:'07:29', title:'APT29 TTP Pattern Detected', detail:'Tactic: T1078.003 Valid Accounts', cls:'crit' },
+  { type:'IP REPUTATION', time:'07:21', title:'C2 Infrastructure Beacon', detail:'Dst: 185.220.101.47 (TOR exit)', cls:'warn' },
+  { type:'CVE ALERT', time:'07:15', title:'CVE-2025-0887 Active Exploit', detail:'Affect: OpenSSH < 9.6', cls:'warn' },
+  { type:'FEED UPDATE', time:'07:01', title:'MISP Feed Sync Failed', detail:'Last successful: 3h ago', cls:'info' },
+  { type:'BEHAVIORAL', time:'06:58', title:'Credential Harvesting Pattern', detail:'23 failed + 1 success logins', cls:'warn' },
+];
+
+const intelList = document.getElementById('intelList');
+intel.forEach(i => {
+  const item = document.createElement('div');
+  item.className = `intel-item ${i.cls}`;
+  item.innerHTML = `
+    <div class="intel-top">
+      <div class="intel-type">${i.type}</div>
+      <div class="intel-time">${i.time}</div>
+    </div>
+    <div class="intel-title">${i.title}</div>
+    <div class="intel-detail">${i.detail}</div>
+  `;
+  intelList.appendChild(item);
+});
+
+// ── LIVE COUNTER UPDATES ──
+setInterval(() => {
+  const eps = document.getElementById('eps');
+  eps.textContent = (800 + Math.floor(Math.random() * 200)).toLocaleString();
+  document.getElementById('evtCrit').textContent = parseInt(document.getElementById('critCount').textContent);
+  document.getElementById('evtHigh').textContent = parseInt(document.getElementById('highCount').textContent) + Math.floor(Math.random()*2);
+
+  // Animate a random bar
+  const bars = document.querySelectorAll('.mini-bar');
+  const pick = bars[Math.floor(Math.random() * bars.length)];
+  const h = Math.floor(Math.random() * 90) + 5;
+  pick.style.height = h + '%';
+}, 1800);
+
+// Header button interactions
+document.querySelectorAll('.hdr-btn').forEach(b => {
+  b.addEventListener('click', function() {
+    document.querySelectorAll('.hdr-btn').forEach(x => x.classList.remove('active'));
+    this.classList.add('active');
+  });
+});
+</script>
+</body>
+</html>

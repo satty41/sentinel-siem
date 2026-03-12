@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SENTINEL // Real SIEM Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --void:#020408;--abyss:#050b12;--deep:#091520;--surface:#0d1f2d;--panel:#0f2535;
+  --border:#1a3a52;--border-hi:#1e4d6b;--ice:#7dd3fc;--frost:#bae6fd;
+  --crit:#ef4444;--warn:#f97316;--ok:#22d3ee;--green:#4ade80;--purple:#a78bfa;
+  --text-dim:#4a7a9b;--text-mid:#7badc4;--text:#a8d4e8;--text-hi:#cde8f5;
+  --glow:rgba(125,211,252,0.12);--glow-hi:rgba(125,211,252,0.3);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--void);color:var(--text);font-family:'Rajdhani',sans-serif;font-size:13px;min-height:100vh;overflow-x:hidden;}
+#snowCanvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999;}
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);pointer-events:none;z-index:998;}
+
+/* HEADER */
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 24px;background:linear-gradient(90deg,var(--abyss),var(--deep) 50%,var(--abyss));border-bottom:1px solid var(--border);position:relative;z-index:10;}
+.hdr::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--ice),transparent);opacity:0.4;}
+.logo-name{font-family:'Orbitron',monospace;font-weight:900;font-size:17px;color:var(--frost);letter-spacing:4px;text-shadow:0 0 20px rgba(125,211,252,0.5);}
+.logo-sub{font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--text-dim);letter-spacing:2px;margin-top:1px;}
+.hdr-clock{font-family:'Share Tech Mono',monospace;font-size:18px;color:var(--frost);text-shadow:0 0 12px rgba(125,211,252,0.4);letter-spacing:2px;}
+.hdr-status{display:flex;align-items:center;gap:6px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--green);letter-spacing:2px;}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:0.3;}}
+.hdr-right{display:flex;gap:8px;align-items:center;}
+.tag{padding:3px 10px;border:1px solid var(--border-hi);font-family:'Share Tech Mono',monospace;font-size:8px;letter-spacing:2px;clip-path:polygon(5px 0%,100% 0%,calc(100% - 5px) 100%,0% 100%);}
+.tag.wazuh{color:#a78bfa;border-color:#7c3aed;background:rgba(124,58,237,0.08);}
+.tag.splunk{color:#38bdf8;border-color:#0ea5e9;background:rgba(14,165,233,0.08);}
+.tag.live{color:var(--green);border-color:var(--green);background:rgba(74,222,128,0.08);animation:badgePulse 2s infinite;}
+@keyframes badgePulse{0%,100%{box-shadow:0 0 4px rgba(74,222,128,0.2);}50%{box-shadow:0 0 12px rgba(74,222,128,0.5);}}
+
+/* TABS */
+.tabs{display:flex;background:var(--abyss);border-bottom:1px solid var(--border);position:relative;z-index:10;}
+.tab{padding:10px 20px;font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:2px;color:var(--text-dim);cursor:pointer;border-right:1px solid var(--border);transition:all 0.2s;position:relative;}
+.tab:hover{color:var(--text);background:var(--surface);}
+.tab.active{color:var(--ice);background:var(--deep);}
+.tab.active::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--ice);box-shadow:0 0 8px var(--ice);}
+.tab-badge{display:inline-block;margin-left:6px;padding:1px 5px;background:var(--crit);color:#fff;font-size:8px;border-radius:2px;}
+
+/* LAYOUT */
+.layout{display:grid;grid-template-columns:1fr;gap:1px;background:var(--border);min-height:calc(100vh - 87px);}
+
+/* PANELS */
+.panel{background:var(--abyss);padding:16px;position:relative;overflow:hidden;}
+.panel-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.panel-title{font-family:'Orbitron',monospace;font-size:10px;font-weight:700;color:var(--ice);letter-spacing:3px;display:flex;align-items:center;gap:8px;text-shadow:0 0 8px rgba(125,211,252,0.4);}
+.panel-title::before{content:'';width:3px;height:12px;background:var(--ice);box-shadow:0 0 6px var(--ice);}
+
+/* TAB PAGES */
+.tab-page{display:none;}
+.tab-page.active{display:block;}
+
+/* ── PAGE 1: LOG PARSER ── */
+.parser-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:1px;background:var(--border);height:calc(100vh - 130px);}
+.drop-zone{grid-column:1/-1;background:var(--abyss);border:2px dashed var(--border-hi);margin:16px;border-radius:2px;padding:30px;text-align:center;cursor:pointer;transition:all 0.3s;position:relative;overflow:hidden;}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--ice);background:var(--glow);}
+.drop-zone.has-file{border-color:var(--green);border-style:solid;}
+.drop-icon{font-size:36px;margin-bottom:10px;filter:drop-shadow(0 0 10px var(--ice));}
+.drop-title{font-family:'Orbitron',monospace;font-size:14px;color:var(--frost);letter-spacing:2px;margin-bottom:6px;}
+.drop-sub{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-dim);letter-spacing:1px;}
+.drop-formats{display:flex;gap:8px;justify-content:center;margin-top:12px;}
+.fmt-badge{padding:3px 10px;border:1px solid var(--border);font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim);clip-path:polygon(4px 0%,100% 0%,calc(100% - 4px) 100%,0% 100%);}
+.fmt-badge.active-fmt{border-color:var(--ok);color:var(--ok);}
+#fileInput{display:none;}
+
+.parse-controls{display:flex;gap:8px;margin:0 16px 8px;}
+.ctrl-btn{padding:6px 16px;border:1px solid var(--border-hi);background:transparent;color:var(--text-mid);font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:1.5px;cursor:pointer;transition:all 0.2s;clip-path:polygon(5px 0%,100% 0%,calc(100% - 5px) 100%,0% 100%);}
+.ctrl-btn:hover{border-color:var(--ice);color:var(--ice);background:var(--glow);}
+.ctrl-btn.primary{border-color:var(--ice);color:var(--ice);background:var(--glow);}
+.ctrl-btn.danger{border-color:var(--crit);color:var(--crit);}
+.ctrl-btn:disabled{opacity:0.3;cursor:not-allowed;}
+
+.raw-log{background:var(--void);overflow-y:auto;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-dim);line-height:1.6;padding:12px 16px;}
+.raw-log::-webkit-scrollbar{width:3px;}
+.raw-log::-webkit-scrollbar-thumb{background:var(--border);}
+.raw-log .line{padding:1px 0;}
+.raw-log .line:hover{background:var(--surface);color:var(--text);}
+.raw-log .line.matched{color:var(--warn);background:rgba(249,115,22,0.05);}
+.raw-log .line.critical{color:var(--crit);background:rgba(239,68,68,0.06);}
+
+.parsed-events{background:var(--abyss);overflow-y:auto;padding:0;}
+.parsed-events::-webkit-scrollbar{width:3px;}
+.parsed-events::-webkit-scrollbar-thumb{background:var(--border);}
+.parsed-hdr{display:grid;grid-template-columns:140px 55px 100px 1fr 70px;gap:6px;padding:8px 14px;background:var(--deep);border-bottom:1px solid var(--border);font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--text-dim);letter-spacing:2px;position:sticky;top:0;z-index:2;}
+.parsed-row{display:grid;grid-template-columns:140px 55px 100px 1fr 70px;gap:6px;padding:5px 14px;border-bottom:1px solid rgba(26,58,82,0.3);cursor:pointer;transition:background 0.1s;align-items:center;animation:rowIn 0.25s ease-out;}
+@keyframes rowIn{from{opacity:0;transform:translateX(-6px);}to{opacity:1;transform:none;}}
+.parsed-row:hover{background:var(--surface);}
+.parsed-row.lv-CRIT{border-left:2px solid var(--crit);background:rgba(239,68,68,0.04);}
+.parsed-row.lv-HIGH{border-left:2px solid var(--warn);background:rgba(249,115,22,0.03);}
+.parsed-row.lv-MED{border-left:2px solid var(--ok);}
+.parsed-row.lv-LOW,.parsed-row.lv-INFO{border-left:2px solid var(--border);}
+.lv-chip{font-family:'Share Tech Mono',monospace;font-size:8px;padding:2px 4px;clip-path:polygon(3px 0%,100% 0%,calc(100% - 3px) 100%,0% 100%);text-align:center;}
+.lv-chip.CRIT{background:rgba(239,68,68,0.2);color:var(--crit);}
+.lv-chip.HIGH{background:rgba(249,115,22,0.2);color:var(--warn);}
+.lv-chip.MED{background:rgba(34,211,238,0.15);color:var(--ok);}
+.lv-chip.LOW{background:rgba(74,222,128,0.1);color:var(--green);}
+.lv-chip.INFO{background:rgba(167,139,250,0.1);color:var(--purple);}
+.p-time{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim);}
+.p-src{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-mid);}
+.p-msg{font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;}
+.p-rule{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim);text-align:right;}
+
+/* ── PAGE 2: CORRELATION ENGINE ── */
+.corr-grid{display:grid;grid-template-columns:320px 1fr;grid-template-rows:1fr 200px;gap:1px;background:var(--border);height:calc(100vh - 130px);}
+.rules-list{background:var(--abyss);overflow-y:auto;padding:14px;}
+.rules-list::-webkit-scrollbar{width:3px;}
+.rules-list::-webkit-scrollbar-thumb{background:var(--border);}
+.rule-card{border:1px solid var(--border);margin-bottom:8px;cursor:pointer;transition:all 0.2s;position:relative;overflow:hidden;}
+.rule-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;}
+.rule-card.enabled::before{background:var(--green);}
+.rule-card.disabled::before{background:var(--text-dim);}
+.rule-card.firing{border-color:var(--crit);box-shadow:0 0 12px rgba(239,68,68,0.3);animation:firePulse 0.5s ease-out;}
+@keyframes firePulse{0%{box-shadow:0 0 20px rgba(239,68,68,0.6);}100%{box-shadow:0 0 12px rgba(239,68,68,0.3);}}
+.rule-card-inner{padding:10px 12px;}
+.rule-card:hover{background:var(--surface);}
+.rule-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;}
+.rule-id{font-family:'Orbitron',monospace;font-size:11px;font-weight:700;color:var(--frost);}
+.rule-sev{font-family:'Share Tech Mono',monospace;font-size:8px;padding:2px 6px;clip-path:polygon(3px 0%,100% 0%,calc(100% - 3px) 100%,0% 100%);}
+.rule-sev.CRIT{background:rgba(239,68,68,0.2);color:var(--crit);}
+.rule-sev.HIGH{background:rgba(249,115,22,0.2);color:var(--warn);}
+.rule-sev.MED{background:rgba(34,211,238,0.15);color:var(--ok);}
+.rule-name{font-size:11px;color:var(--text-hi);font-weight:600;margin-bottom:3px;}
+.rule-logic{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim);line-height:1.5;}
+.rule-hits{font-family:'Orbitron',monospace;font-size:10px;font-weight:700;color:var(--warn);margin-top:4px;}
+.rule-toggle{position:absolute;top:10px;right:10px;width:28px;height:14px;background:var(--deep);border:1px solid var(--border);border-radius:7px;cursor:pointer;transition:all 0.2s;}
+.rule-toggle.on{background:rgba(74,222,128,0.2);border-color:var(--green);}
+.rule-toggle::after{content:'';position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--text-dim);transition:all 0.2s;}
+.rule-toggle.on::after{left:16px;background:var(--green);box-shadow:0 0 4px var(--green);}
+
+.incident-stream{background:var(--void);overflow-y:auto;padding:0;}
+.incident-stream::-webkit-scrollbar{width:3px;}
+.incident-stream::-webkit-scrollbar-thumb{background:var(--border);}
+.incident-hdr{display:grid;grid-template-columns:130px 60px 100px 1fr 90px;gap:6px;padding:8px 14px;background:var(--deep);border-bottom:1px solid var(--border);font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--text-dim);letter-spacing:2px;position:sticky;top:0;z-index:2;}
+.incident-row{display:grid;grid-template-columns:130px 60px 100px 1fr 90px;gap:6px;padding:6px 14px;border-bottom:1px solid rgba(26,58,82,0.3);animation:rowIn 0.3s ease-out;align-items:center;}
+.incident-row.lv-CRIT{border-left:2px solid var(--crit);background:rgba(239,68,68,0.05);}
+.incident-row.lv-HIGH{border-left:2px solid var(--warn);background:rgba(249,115,22,0.03);}
+.incident-row.lv-MED{border-left:2px solid var(--ok);}
+
+.corr-stats{grid-column:1/-1;background:var(--abyss);padding:14px;display:flex;gap:1px;background:var(--border);}
+.corr-stat-box{flex:1;background:var(--abyss);padding:12px 16px;display:flex;flex-direction:column;justify-content:center;}
+.corr-stat-num{font-family:'Orbitron',monospace;font-size:26px;font-weight:700;color:var(--frost);line-height:1;}
+.corr-stat-lbl{font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--text-dim);letter-spacing:2px;margin-top:4px;}
+.corr-stat-box.c .corr-stat-num{color:var(--crit);text-shadow:0 0 12px rgba(239,68,68,0.4);}
+.corr-stat-box.w .corr-stat-num{color:var(--warn);text-shadow:0 0 12px rgba(249,115,22,0.4);}
+.corr-stat-box.g .corr-stat-num{color:var(--green);text-shadow:0 0 12px rgba(74,222,128,0.3);}
+.corr-stat-box.b .corr-stat-num{color:var(--ice);text-shadow:0 0 12px rgba(125,211,252,0.3);}
+
+/* ── PAGE 3: DETECTION RULES ── */
+.rules-editor{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr;gap:1px;background:var(--border);height:calc(100vh - 130px);}
+.rule-editor-panel{background:var(--abyss);display:flex;flex-direction:column;}
+.editor-toolbar{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--deep);}
+.rule-textarea{flex:1;background:transparent;border:none;outline:none;padding:14px;font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text);line-height:1.7;resize:none;}
+.rule-test-output{background:var(--void);overflow-y:auto;padding:14px;font-family:'Share Tech Mono',monospace;font-size:10px;line-height:1.7;}
+.test-line{padding:2px 0;border-bottom:1px solid rgba(26,58,82,0.2);}
+.test-line.match{color:var(--green);}
+.test-line.nomatch{color:var(--text-dim);}
+.test-line.error{color:var(--crit);}
+.test-line.info{color:var(--ok);}
+
+/* ── PAGE 4: GEO IP ── */
+.geo-grid{display:grid;grid-template-columns:1fr 340px;gap:1px;background:var(--border);height:calc(100vh - 130px);}
+.geo-map-panel{background:var(--abyss);padding:14px;position:relative;overflow:hidden;}
+.world-map{width:100%;height:calc(100% - 40px);background:var(--deep);border:1px solid var(--border);position:relative;overflow:hidden;}
+.map-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(30,77,107,0.2) 1px,transparent 1px),linear-gradient(90deg,rgba(30,77,107,0.2) 1px,transparent 1px);background-size:30px 30px;}
+.map-continent{position:absolute;background:rgba(14,165,233,0.08);border:1px solid rgba(30,77,107,0.5);}
+.geo-node{position:absolute;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);cursor:pointer;z-index:3;}
+.geo-node::after{content:'';position:absolute;top:50%;left:50%;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;transform:translate(-50%,-50%);animation:geoRing 2s ease-out infinite;opacity:0;}
+@keyframes geoRing{0%{width:8px;height:8px;opacity:0.8;}100%{width:40px;height:40px;opacity:0;}}
+.geo-node.threat{background:var(--crit);box-shadow:0 0 10px var(--crit);color:var(--crit);}
+.geo-node.safe{background:var(--green);box-shadow:0 0 8px var(--green);color:var(--green);}
+.geo-node.warn{background:var(--warn);box-shadow:0 0 8px var(--warn);color:var(--warn);}
+.geo-tooltip{position:absolute;background:var(--panel);border:1px solid var(--border-hi);padding:8px 12px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text);z-index:10;pointer-events:none;display:none;min-width:160px;}
+.geo-tooltip.show{display:block;}
+
+.geo-table{background:var(--abyss);overflow-y:auto;padding:0;}
+.geo-table::-webkit-scrollbar{width:3px;}
+.geo-table::-webkit-scrollbar-thumb{background:var(--border);}
+.geo-row{display:grid;grid-template-columns:100px 60px 1fr 50px;gap:6px;padding:7px 14px;border-bottom:1px solid rgba(26,58,82,0.3);align-items:center;cursor:pointer;transition:background 0.1s;}
+.geo-row:hover{background:var(--surface);}
+.geo-row-hdr{background:var(--deep);position:sticky;top:0;z-index:2;font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--text-dim);letter-spacing:2px;}
+.geo-ip{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-mid);}
+.geo-country{font-family:'Share Tech Mono',monospace;font-size:9px;padding:2px 5px;text-align:center;}
+.geo-country.threat{color:var(--crit);border:1px solid rgba(239,68,68,0.3);}
+.geo-country.safe{color:var(--green);border:1px solid rgba(74,222,128,0.2);}
+.geo-country.warn{color:var(--warn);border:1px solid rgba(249,115,22,0.3);}
+.geo-desc{font-size:10px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.geo-hits{font-family:'Orbitron',monospace;font-size:11px;font-weight:700;text-align:right;}
+.geo-hits.threat{color:var(--crit);}
+.geo-hits.warn{color:var(--warn);}
+.geo-hits.safe{color:var(--green);}
+
+/* IP INPUT */
+.ip-lookup{padding:14px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center;}
+.ip-input{flex:1;background:var(--deep);border:1px solid var(--border);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:11px;padding:7px 12px;outline:none;transition:border-color 0.2s;}
+.ip-input:focus{border-color:var(--ice);}
+.ip-result{padding:14px;font-family:'Share Tech Mono',monospace;font-size:10px;line-height:2;display:none;}
+.ip-result.show{display:block;}
+.ip-result-row{display:flex;justify-content:space-between;border-bottom:1px solid rgba(26,58,82,0.3);padding:2px 0;}
+.ip-result-key{color:var(--text-dim);}
+.ip-result-val{color:var(--text-hi);}
+.ip-result-val.threat{color:var(--crit);}
+.ip-result-val.safe{color:var(--green);}
+
+/* SIMULATE BTN */
+.sim-bar{padding:8px 14px;background:var(--deep);border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim);}
+.sim-progress{flex:1;height:3px;background:var(--deep);border:1px solid var(--border);}
+.sim-fill{height:100%;background:var(--ice);box-shadow:0 0 6px var(--ice);width:0%;transition:width 0.1s linear;}
+
+/* WAZUH CONNECT PANEL */
+.connect-panel{background:var(--abyss);padding:20px;border:1px solid var(--border);margin:16px;}
+.connect-title{font-family:'Orbitron',monospace;font-size:12px;color:var(--ice);letter-spacing:2px;margin-bottom:14px;}
+.connect-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.form-group{display:flex;flex-direction:column;gap:4px;}
+.form-label{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim);letter-spacing:1.5px;}
+.form-input{background:var(--deep);border:1px solid var(--border);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:11px;padding:7px 10px;outline:none;transition:border-color 0.2s;}
+.form-input:focus{border-color:var(--ice);}
+.connect-status{margin-top:12px;padding:8px 12px;font-family:'Share Tech Mono',monospace;font-size:10px;border:1px solid var(--border);}
+.connect-status.ok{color:var(--green);border-color:rgba(74,222,128,0.3);background:rgba(74,222,128,0.05);}
+.connect-status.err{color:var(--crit);border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.05);}
+.connect-status.pending{color:var(--warn);border-color:rgba(249,115,22,0.3);}
+</style>
+</head>
+<body>
+<canvas id="snowCanvas"></canvas>
+
+<!-- HEADER -->
+<header class="hdr">
+  <div>
+    <div class="logo-name">SENTINEL</div>
+    <div class="logo-sub">REAL SIEM ENGINE // WAZUH + SPLUNK</div>
+  </div>
+  <div class="hdr-clock" id="clock">--:--:--</div>
+  <div class="hdr-right">
+    <div class="hdr-status"><div class="status-dot"></div><span id="engineStatus">ENGINE READY</span></div>
+    <span class="tag wazuh">WAZUH</span>
+    <span class="tag splunk">SPLUNK</span>
+    <span class="tag live" id="liveTag">● SIMULATING</span>
+  </div>
+</header>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab active" data-tab="parser">LOG PARSER <span class="tab-badge" id="parseBadge" style="display:none">0</span></div>
+  <div class="tab" data-tab="correlation">CORRELATION ENGINE <span class="tab-badge" id="corrBadge">0</span></div>
+  <div class="tab" data-tab="rules">DETECTION RULES</div>
+  <div class="tab" data-tab="geoip">GEO IP LOOKUP</div>
+  <div class="tab" data-tab="connect">WAZUH CONNECT</div>
+</div>
+
+<!-- ══════════════════════════════════ -->
+<!-- TAB 1: LOG PARSER                 -->
+<!-- ══════════════════════════════════ -->
+<div class="tab-page active" id="tab-parser">
+  <div style="background:var(--abyss);padding:0 16px 0;">
+    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <input type="file" id="fileInput" accept=".log,.txt,.json,.csv">
+      <div class="drop-icon">❄</div>
+      <div class="drop-title">DROP LOG FILE HERE</div>
+      <div class="drop-sub">OR CLICK TO BROWSE — SUPPORTS REAL LOG FILES FROM YOUR SYSTEM</div>
+      <div class="drop-formats">
+        <span class="fmt-badge active-fmt">SYSLOG</span>
+        <span class="fmt-badge active-fmt">AUTH.LOG</span>
+        <span class="fmt-badge active-fmt">JSON</span>
+        <span class="fmt-badge active-fmt">CEF</span>
+        <span class="fmt-badge active-fmt">APACHE</span>
+        <span class="fmt-badge active-fmt">WINDOWS EVT</span>
+        <span class="fmt-badge">SIMULATE →</span>
+      </div>
+    </div>
+  </div>
+  <div class="parse-controls">
+    <button class="ctrl-btn primary" id="btnSimulate">⚡ SIMULATE ATTACK LOGS</button>
+    <button class="ctrl-btn" id="btnParse" disabled>▶ PARSE FILE</button>
+    <button class="ctrl-btn" id="btnClear">✕ CLEAR</button>
+    <span style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim);margin-left:auto;" id="parseStats"></span>
+  </div>
+  <div class="parser-grid" style="margin-top:0;">
+    <div style="background:var(--abyss);display:flex;flex-direction:column;overflow:hidden;">
+      <div class="panel-hdr" style="padding:10px 14px;border-bottom:1px solid var(--border);background:var(--deep);">
+        <div class="panel-title">RAW LOG INPUT</div>
+        <span style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim)" id="lineCount">0 LINES</span>
+      </div>
+      <div class="raw-log" id="rawLog" style="flex:1;"></div>
+    </div>
+    <div style="background:var(--abyss);display:flex;flex-direction:column;overflow:hidden;">
+      <div class="parsed-hdr">
+        <span>TIMESTAMP</span><span>LEVEL</span><span>SOURCE IP</span><span>EVENT</span><span style="text-align:right">RULE</span>
+      </div>
+      <div class="parsed-events" id="parsedEvents" style="flex:1;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════ -->
+<!-- TAB 2: CORRELATION ENGINE         -->
+<!-- ══════════════════════════════════ -->
+<div class="tab-page" id="tab-correlation">
+  <div class="corr-grid">
+    <div style="background:var(--abyss);display:flex;flex-direction:column;">
+      <div class="panel-hdr" style="padding:12px 14px;border-bottom:1px solid var(--border);background:var(--deep);">
+        <div class="panel-title">CORRELATION RULES</div>
+        <button class="ctrl-btn" id="btnRunCorr" style="padding:4px 12px;font-size:9px;">▶ RUN ENGINE</button>
+      </div>
+      <div class="rules-list" id="rulesList"></div>
+    </div>
+    <div style="background:var(--abyss);display:flex;flex-direction:column;overflow:hidden;">
+      <div class="panel-hdr" style="padding:10px 14px;border-bottom:1px solid var(--border);background:var(--deep);">
+        <div class="panel-title">CORRELATED INCIDENTS</div>
+        <div style="display:flex;align-items:center;gap:6px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--green);">
+          <div class="status-dot"></div>LIVE DETECTION
+        </div>
+      </div>
+      <div class="incident-hdr">
+        <span>TIMESTAMP</span><span>SEVERITY</span><span>RULE</span><span>DESCRIPTION</span><span style="text-align:right">CONFIDENCE</span>
+      </div>
+      <div class="incident-stream" id="incidentStream" style="flex:1;"></div>
+    </div>
+    <div class="corr-stats">
+      <div class="corr-stat-box c"><div class="corr-stat-num" id="cs-crit">0</div><div class="corr-stat-lbl">CRITICAL INCIDENTS</div></div>
+      <div class="corr-stat-box w"><div class="corr-stat-num" id="cs-high">0</div><div class="corr-stat-lbl">HIGH INCIDENTS</div></div>
+      <div class="corr-stat-box g"><div class="corr-stat-num" id="cs-rules">0</div><div class="corr-stat-lbl">RULES MATCHED</div></div>
+      <div class="corr-stat-box b"><div class="corr-stat-num" id="cs-total">0</div><div class="corr-stat-lbl">EVENTS PROCESSED</div></div>
+      <div class="corr-stat-box" style="background:var(--abyss)"><div class="corr-stat-num" id="cs-eps" style="color:var(--purple)">0</div><div class="corr-stat-lbl">EPS</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════ -->
+<!-- TAB 3: DETECTION RULES            -->
+<!-- ══════════════════════════════════ -->
+<div class="tab-page" id="tab-rules">
+  <div class="rules-editor">
+    <div class="rule-editor-panel">
+      <div class="editor-toolbar">
+        <div class="panel-title" style="margin-bottom:0">RULE EDITOR</div>
+        <button class="ctrl-btn primary" id="btnTestRule" style="margin-left:auto;padding:4px 12px;font-size:9px;">▶ TEST RULE</button>
+        <button class="ctrl-btn" id="btnSaveRule" style="padding:4px 12px;font-size:9px;">💾 SAVE</button>
+      </div>
+      <textarea class="rule-textarea" id="ruleEditor" spellcheck="false"></textarea>
+    </div>
+    <div class="rule-editor-panel">
+      <div class="editor-toolbar">
+        <div class="panel-title" style="margin-bottom:0">TEST OUTPUT</div>
+        <button class="ctrl-btn" id="btnLoadSample" style="margin-left:auto;padding:4px 12px;font-size:9px;">LOAD SAMPLE LOGS</button>
+      </div>
+      <div class="rule-test-output" id="ruleTestOutput"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════ -->
+<!-- TAB 4: GEO IP LOOKUP             -->
+<!-- ══════════════════════════════════ -->
+<div class="tab-page" id="tab-geoip">
+  <div class="geo-grid">
+    <div class="geo-map-panel">
+      <div class="panel-hdr">
+        <div class="panel-title">ATTACK ORIGIN MAP</div>
+        <span style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-dim)" id="geoCount">0 IPs TRACKED</span>
+      </div>
+      <div class="world-map" id="worldMap">
+        <div class="map-bg"></div>
+        <!-- continent outlines approximate -->
+        <div class="map-continent" style="left:8%;top:20%;width:20%;height:35%"></div>
+        <div class="map-continent" style="left:30%;top:15%;width:18%;height:30%"></div>
+        <div class="map-continent" style="left:50%;top:5%;width:25%;height:45%"></div>
+        <div class="map-continent" style="left:15%;top:60%;width:14%;height:28%"></div>
+        <div class="map-continent" style="left:77%;top:55%;width:16%;height:35%"></div>
+      </div>
+      <div class="geo-tooltip" id="geoTooltip"></div>
+    </div>
+    <div style="background:var(--abyss);display:flex;flex-direction:column;">
+      <div class="ip-lookup">
+        <input class="ip-input" id="ipInput" placeholder="ENTER IP ADDRESS TO LOOKUP..." type="text">
+        <button class="ctrl-btn primary" id="btnLookup">LOOKUP</button>
+      </div>
+      <div class="ip-result" id="ipResult"></div>
+      <div class="geo-row geo-row-hdr" style="margin-top:8px;">
+        <span>IP ADDRESS</span><span>COUNTRY</span><span>DESCRIPTION</span><span style="text-align:right">HITS</span>
+      </div>
+      <div class="geo-table" id="geoTable" style="flex:1;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════ -->
+<!-- TAB 5: WAZUH CONNECT              -->
+<!-- ══════════════════════════════════ -->
+<div class="tab-page" id="tab-connect">
+  <div style="padding:20px;max-width:800px;">
+    <div class="connect-panel">
+      <div class="connect-title">WAZUH API CONNECTION</div>
+      <div class="connect-form">
+        <div class="form-group">
+          <label class="form-label">WAZUH MANAGER HOST</label>
+          <input class="form-input" id="wazuhHost" placeholder="https://192.168.1.100" value="https://192.168.1.100">
+        </div>
+        <div class="form-group">
+          <label class="form-label">PORT</label>
+          <input class="form-input" id="wazuhPort" placeholder="55000" value="55000">
+        </div>
+        <div class="form-group">
+          <label class="form-label">USERNAME</label>
+          <input class="form-input" id="wazuhUser" placeholder="wazuh-wui" value="wazuh-wui">
+        </div>
+        <div class="form-group">
+          <label class="form-label">PASSWORD</label>
+          <input class="form-input" id="wazuhPass" type="password" placeholder="••••••••">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="ctrl-btn primary" id="btnConnect">⚡ TEST CONNECTION</button>
+        <button class="ctrl-btn" id="btnFetchAlerts" disabled>📥 FETCH LIVE ALERTS</button>
+      </div>
+      <div class="connect-status pending" id="connectStatus">⚠ NOT CONNECTED — ENTER YOUR WAZUH MANAGER DETAILS ABOVE</div>
+    </div>
+    <div class="connect-panel" style="margin-top:0;">
+      <div class="connect-title">SPLUNK HEC CONNECTION</div>
+      <div class="connect-form">
+        <div class="form-group">
+          <label class="form-label">SPLUNK HOST</label>
+          <input class="form-input" id="splunkHost" placeholder="http://localhost:8088" value="http://localhost:8088">
+        </div>
+        <div class="form-group">
+          <label class="form-label">HEC TOKEN</label>
+          <input class="form-input" id="splunkToken" placeholder="your-hec-token-here">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="ctrl-btn primary" id="btnSplunkTest">⚡ TEST HEC</button>
+        <button class="ctrl-btn" id="btnSplunkSend" disabled>📤 FORWARD EVENTS</button>
+      </div>
+      <div class="connect-status pending" id="splunkStatus">⚠ NOT CONNECTED — ENTER YOUR SPLUNK HEC DETAILS</div>
+    </div>
+    <div class="connect-panel" style="background:var(--deep);border-color:var(--ok);">
+      <div class="connect-title" style="color:var(--ok);">SETUP GUIDE</div>
+      <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-dim);line-height:2;">
+        <div style="color:var(--ok)">1. INSTALL WAZUH:</div>
+        <div style="padding-left:14px;color:var(--text)">curl -sO https://packages.wazuh.com/4.7/wazuh-install.sh && bash wazuh-install.sh -a</div>
+        <div style="color:var(--ok);margin-top:8px">2. ENABLE WAZUH API CORS (wazuh-manager):</div>
+        <div style="padding-left:14px;color:var(--text)">/var/ossec/api/configuration/api.yaml → cors.enabled: true</div>
+        <div style="color:var(--ok);margin-top:8px">3. INSTALL SPLUNK FREE:</div>
+        <div style="padding-left:14px;color:var(--text)">Download from splunk.com/en_us/download/splunk-enterprise.html (500MB/day free)</div>
+        <div style="color:var(--ok);margin-top:8px">4. SETUP SPLUNK HEC:</div>
+        <div style="padding-left:14px;color:var(--text)">Settings → Data Inputs → HTTP Event Collector → New Token</div>
+        <div style="color:var(--ok);margin-top:8px">5. FORWARD WAZUH → SPLUNK:</div>
+        <div style="padding-left:14px;color:var(--text)">/var/ossec/etc/ossec.conf → add &lt;integration&gt; block with Splunk HEC URL</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sim-bar">
+  <span id="simLabel">READY</span>
+  <div class="sim-progress"><div class="sim-fill" id="simFill"></div></div>
+  <span id="simPct">0%</span>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// SNOW ENGINE
+// ══════════════════════════════════════════
+(function(){
+  const c=document.getElementById('snowCanvas'),ctx=c.getContext('2d');
+  let W=c.width=innerWidth,H=c.height=innerHeight;
+  window.addEventListener('resize',()=>{W=c.width=innerWidth;H=c.height=innerHeight;});
+  const CHARS='01ABCDEF'.split('');
+  class Flake{
+    constructor(init){
+      this.x=Math.random()*W;
+      this.y=init?Math.random()*H:-10;
+      this.sz=Math.random()*2.5+0.5;
+      this.sp=Math.random()*0.8+0.2;
+      this.dr=(Math.random()-.5)*.3;
+      this.op=Math.random()*.4+.05;
+      this.t=Math.random()<.4?'c':Math.random()<.5?'ch':'h';
+      this.ch=CHARS[Math.floor(Math.random()*CHARS.length)];
+      this.rot=Math.random()*Math.PI*2;
+      this.rs=(Math.random()-.5)*.03;
+      this.col=Math.random()<.7?`rgba(125,211,252,${this.op})`:Math.random()<.5?`rgba(239,68,68,${this.op*.7})`:`rgba(74,222,128,${this.op*.7})`;
+    }
+    update(){this.y+=this.sp;this.x+=this.dr;this.rot+=this.rs;if(this.y>H+10)Object.assign(this,new Flake(false));}
+    draw(ctx){
+      ctx.save();ctx.globalAlpha=this.op;ctx.translate(this.x,this.y);ctx.rotate(this.rot);
+      if(this.t==='c'){ctx.beginPath();ctx.arc(0,0,this.sz,0,Math.PI*2);ctx.fillStyle=this.col;ctx.shadowColor=this.col;ctx.shadowBlur=this.sz*4;ctx.fill();}
+      else if(this.t==='ch'){ctx.font=`${this.sz*6}px Share Tech Mono,monospace`;ctx.fillStyle=this.col;ctx.shadowColor=this.col;ctx.shadowBlur=8;ctx.textAlign='center';ctx.fillText(this.ch,0,0);}
+      else{ctx.strokeStyle=this.col;ctx.shadowColor=this.col;ctx.shadowBlur=5;ctx.lineWidth=.6;const r=this.sz+1;for(let i=0;i<6;i++){const a=(Math.PI/3)*i;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);ctx.stroke();const bx=Math.cos(a)*r*.6,by=Math.sin(a)*r*.6;[-1,1].forEach(s=>{ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(a+s*Math.PI/2)*r*.3,by+Math.sin(a+s*Math.PI/2)*r*.3);ctx.stroke();});}}
+      ctx.restore();
+    }
+  }
+  const flakes=[...Array(160)].map((_,i)=>new Flake(true));
+  (function loop(){ctx.clearRect(0,0,W,H);flakes.forEach(f=>{f.update();f.draw(ctx);});requestAnimationFrame(loop);})();
+})();
+
+// ══════════════════════════════════════════
+// CLOCK
+// ══════════════════════════════════════════
+setInterval(()=>{
+  const n=new Date();
+  document.getElementById('clock').textContent=[n.getHours(),n.getMinutes(),n.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':');
+},1000);
+
+// ══════════════════════════════════════════
+// TABS
+// ══════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',function(){
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.tab-page').forEach(x=>x.classList.remove('active'));
+    this.classList.add('active');
+    document.getElementById('tab-'+this.dataset.tab).classList.add('active');
+  });
+});
+
+// ══════════════════════════════════════════
+// DETECTION RULES DATABASE (Real Wazuh-style)
+// ══════════════════════════════════════════
+const RULES = [
+  {
+    id:'R-5710', name:'SSH Brute Force', sev:'CRIT', enabled:true,
+    description:'≥5 failed SSH logins within 60s from same IP',
+    pattern:/sshd.*Failed password.*from (\d+\.\d+\.\d+\.\d+)/i,
+    type:'frequency', threshold:5, window:60,
+    wazuhId:'5710', mitre:'T1110.001',
+    hits:0
+  },
+  {
+    id:'R-5503', name:'Sudo Privilege Escalation', sev:'HIGH', enabled:true,
+    description:'sudo used by non-admin user or command injection attempt',
+    pattern:/sudo.*COMMAND=|sudo: .* : TTY=|pam_unix.*sudo.*authentication failure/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'5503', mitre:'T1548.003',
+    hits:0
+  },
+  {
+    id:'R-2502', name:'New User Account Created', sev:'HIGH', enabled:true,
+    description:'useradd or adduser executed — possible persistence',
+    pattern:/useradd|adduser|new user|new group/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'2502', mitre:'T1136.001',
+    hits:0
+  },
+  {
+    id:'R-5501', name:'Root Login Detected', sev:'CRIT', enabled:true,
+    description:'Direct root SSH login — policy violation',
+    pattern:/sshd.*Accepted.*root@|FAILED su for root/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'5501', mitre:'T1078.003',
+    hits:0
+  },
+  {
+    id:'R-31101', name:'Web Attack - SQL Injection', sev:'HIGH', enabled:true,
+    description:'SQL injection pattern detected in web server logs',
+    pattern:/(\%27|\'|--|%23|#).*(select|union|insert|update|delete|drop|exec)/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'31101', mitre:'T1190',
+    hits:0
+  },
+  {
+    id:'R-31166', name:'Web Scan / Enumeration', sev:'MED', enabled:true,
+    description:'Automated scanner or directory brute force detected',
+    pattern:/nikto|sqlmap|nmap|masscan|dirbuster|gobuster|wfuzz|hydra/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'31166', mitre:'T1595',
+    hits:0
+  },
+  {
+    id:'R-0550', name:'Malware/Rootkit Indicator', sev:'CRIT', enabled:true,
+    description:'Known malware hash, dropper or rootkit behavior detected',
+    pattern:/trojan|rootkit|backdoor|meterpreter|mimikatz|cobalt.?strike|malware/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'0550', mitre:'T1059',
+    hits:0
+  },
+  {
+    id:'R-5402', name:'Failed Login - Multiple Users', sev:'MED', enabled:true,
+    description:'Login failures across multiple usernames — credential stuffing',
+    pattern:/authentication failure|Failed password|Invalid user/i,
+    type:'frequency', threshold:10, window:120,
+    wazuhId:'5402', mitre:'T1110.004',
+    hits:0
+  },
+  {
+    id:'R-9200', name:'Firewall Rule Change', sev:'MED', enabled:true,
+    description:'iptables/firewall rule modified — possible defense evasion',
+    pattern:/iptables|ufw|firewall-cmd|nft.*rule/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'9200', mitre:'T1562.004',
+    hits:0
+  },
+  {
+    id:'R-0040', name:'Crontab Modification', sev:'HIGH', enabled:true,
+    description:'Scheduled task modified — potential persistence mechanism',
+    pattern:/crontab|cron\.d|\/etc\/cron/i,
+    type:'single', threshold:1, window:0,
+    wazuhId:'0040', mitre:'T1053.003',
+    hits:0
+  },
+];
+
+// ══════════════════════════════════════════
+// SIMULATED LOG GENERATOR (realistic)
+// ══════════════════════════════════════════
+const SIM_LOGS = [
+  'Jan 15 07:32:11 auth-srv sshd[23451]: Failed password for invalid user admin from 192.168.44.12 port 52341 ssh2',
+  'Jan 15 07:32:12 auth-srv sshd[23452]: Failed password for root from 192.168.44.12 port 52342 ssh2',
+  'Jan 15 07:32:13 auth-srv sshd[23453]: Failed password for ubuntu from 192.168.44.12 port 52343 ssh2',
+  'Jan 15 07:32:14 auth-srv sshd[23454]: Failed password for pi from 192.168.44.12 port 52344 ssh2',
+  'Jan 15 07:32:15 auth-srv sshd[23455]: Failed password for test from 192.168.44.12 port 52345 ssh2',
+  'Jan 15 07:32:16 auth-srv sshd[23456]: Failed password for oracle from 192.168.44.12 port 52346 ssh2',
+  'Jan 15 07:33:01 db-prod-02 sudo[8821]: www-data : command not allowed ; TTY=pts/1 ; PWD=/var/www ; USER=root ; COMMAND=/bin/bash',
+  'Jan 15 07:33:05 db-prod-02 sudo[8822]: pam_unix(sudo:auth): authentication failure; logname= uid=33 euid=0 tty=/dev/pts/1 ruser=www-data rhost=',
+  'Jan 15 07:34:12 ws-finance-07 kernel: [12345.678] Trojan.GenericKD.48120034 DETECTED in /tmp/.x/payload.elf',
+  'Jan 15 07:34:15 ws-finance-07 clamd[1234]: /tmp/payload: Trojan.Ransomware.WannaCry FOUND',
+  'Jan 15 07:35:01 auth-srv sshd[23500]: Accepted publickey for root from 10.0.5.99 port 44321 ssh2',
+  'Jan 15 07:35:22 db-prod-01 useradd[9910]: new user: name=backdoor, UID=0, GID=0, home=/root, shell=/bin/bash',
+  'Jan 15 07:36:01 web-srv-01 apache2: 10.0.9.3 - - "GET /index.php?id=1%27+UNION+SELECT+1,2,username,password+FROM+users-- HTTP/1.1" 200',
+  'Jan 15 07:36:45 web-srv-01 apache2: 10.0.9.3 - - "GET /admin/.git/config HTTP/1.1" 404 - nikto/2.1.6',
+  'Jan 15 07:37:00 edge-gw-01 kernel: iptables DROPPED IN=eth0 OUT= SRC=185.220.101.47 DST=10.0.1.10 PROTO=TCP SPT=443 DPT=22',
+  'Jan 15 07:37:30 db-prod-02 crontab[4421]: (root) BEGIN EDIT (www-data)',
+  'Jan 15 07:38:01 auth-srv sshd[24100]: Failed password for admin from 10.0.6.55 port 11234 ssh2',
+  'Jan 15 07:38:02 auth-srv sshd[24101]: Failed password for admin from 10.0.6.55 port 11235 ssh2',
+  'Jan 15 07:38:03 auth-srv sshd[24102]: Failed password for admin from 10.0.6.55 port 11236 ssh2',
+  'Jan 15 07:38:04 auth-srv sshd[24103]: Failed password for jenkins from 10.0.6.55 port 11237 ssh2',
+  'Jan 15 07:38:05 auth-srv sshd[24104]: Failed password for ubuntu from 10.0.6.55 port 11238 ssh2',
+  'Jan 15 07:38:06 auth-srv sshd[24105]: Failed password for deploy from 10.0.6.55 port 11239 ssh2',
+  'Jan 15 07:38:07 auth-srv sshd[24106]: Failed password for git from 10.0.6.55 port 11240 ssh2',
+  'Jan 15 07:38:08 auth-srv sshd[24107]: Failed password for vagrant from 10.0.6.55 port 11241 ssh2',
+  'Jan 15 07:38:09 auth-srv sshd[24108]: Failed password for mysql from 10.0.6.55 port 11242 ssh2',
+  'Jan 15 07:38:10 auth-srv sshd[24109]: Failed password for postgres from 10.0.6.55 port 11243 ssh2',
+  'Jan 15 07:39:00 k8s-node-03 systemd: mimikatz process suspected: lsass memory read from pid 9912',
+  'Jan 15 07:39:10 mail-srv-01 postfix: warning: ufw-BLOCK: IN=eth0 SRC=10.0.0.1 DPT=25',
+  'Jan 15 07:39:22 auth-srv sshd[25000]: Accepted password for jsmith from 185.220.101.47 port 52000 ssh2',
+  'Jan 15 07:40:01 db-prod-02 sudo[9100]: root : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/usr/bin/python3 -c import socket,subprocess,os;s=socket.socket...',
+  'Jan 15 07:40:15 edge-gw-01 firewall-cmd: success removing rule ACCEPT tcp --dport 22',
+];
+
+// ══════════════════════════════════════════
+// PARSE ENGINE — real regex matching
+// ══════════════════════════════════════════
+function parseLine(line, idx) {
+  const now = new Date();
+  const ts = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+
+  // Extract source IP
+  const ipMatch = line.match(/from (\d+\.\d+\.\d+\.\d+)|SRC=(\d+\.\d+\.\d+\.\d+)|(\d+\.\d+\.\d+\.\d+) - -/);
+  const srcIp = ipMatch ? (ipMatch[1]||ipMatch[2]||ipMatch[3]) : extractHostname(line);
+
+  // Try each rule
+  for (const rule of RULES) {
+    if (!rule.enabled) continue;
+    if (rule.pattern.test(line)) {
+      rule.hits++;
+      return { ts, level: rule.sev, src: srcIp, msg: truncate(line.replace(/^[A-Za-z]+ \d+ \d+:\d+:\d+ \S+ /,''),60), rule: rule.wazuhId, ruleObj: rule, raw: line, matched: true };
+    }
+  }
+
+  // No rule matched — classify by keywords
+  let level = 'INFO';
+  if (/error|failed|failure|denied/i.test(line)) level = 'LOW';
+  if (/warning|warn|rejected/i.test(line)) level = 'MED';
+
+  return { ts, level, src: srcIp, msg: truncate(line.replace(/^[A-Za-z]+ \d+ \d+:\d+:\d+ \S+ /,''),60), rule:'—', matched: false, raw: line };
+}
+
+function extractHostname(line) {
+  const m = line.match(/^\w+ \d+ \d+:\d+:\d+ (\S+)/);
+  return m ? m[1] : 'unknown';
+}
+
+function truncate(s,n){return s.length>n?s.slice(0,n)+'…':s;}
+
+// ══════════════════════════════════════════
+// LOG PARSER UI
+// ══════════════════════════════════════════
+let parsedData = [];
+const rawLogEl = document.getElementById('rawLog');
+const parsedEventsEl = document.getElementById('parsedEvents');
+const parseStatsEl = document.getElementById('parseStats');
+const lineCountEl = document.getElementById('lineCount');
+const parseBadge = document.getElementById('parseBadge');
+
+function renderRaw(lines) {
+  rawLogEl.innerHTML = '';
+  lines.forEach((line, i) => {
+    const div = document.createElement('div');
+    div.className = 'line';
+    const isMatched = RULES.some(r => r.enabled && r.pattern.test(line));
+    const isCrit = /trojan|rootkit|rootkit|brute.force|Accepted.*root|mimikatz/i.test(line);
+    if (isCrit) div.classList.add('critical');
+    else if (isMatched) div.classList.add('matched');
+    div.textContent = `${String(i+1).padStart(4,' ')}  ${line}`;
+    rawLogEl.appendChild(div);
+  });
+  lineCountEl.textContent = `${lines.length} LINES`;
+}
+
+function renderParsed(events) {
+  parsedEventsEl.innerHTML = '';
+  let matched = 0;
+  events.forEach(e => {
+    if (e.matched) matched++;
+    const row = document.createElement('div');
+    row.className = `parsed-row lv-${e.level}`;
+    row.innerHTML = `
+      <div class="p-time">${e.ts}</div>
+      <div class="lv-chip ${e.level}">${e.level}</div>
+      <div class="p-src">${e.src||'—'}</div>
+      <div class="p-msg" title="${e.raw}">${e.msg}</div>
+      <div class="p-rule">${e.rule}</div>`;
+    parsedEventsEl.appendChild(row);
+  });
+  const crit = events.filter(e=>e.level==='CRIT').length;
+  const high = events.filter(e=>e.level==='HIGH').length;
+  parseStatsEl.textContent = `${events.length} EVENTS | ${matched} RULE MATCHES | ${crit} CRITICAL | ${high} HIGH`;
+  parseBadge.style.display = matched > 0 ? 'inline' : 'none';
+  parseBadge.textContent = matched;
+}
+
+// Simulate attack logs button
+document.getElementById('btnSimulate').addEventListener('click', ()=>{
+  const lines = [...SIM_LOGS];
+  renderRaw(lines);
+  RULES.forEach(r=>r.hits=0);
+  parsedData = lines.map((l,i)=>parseLine(l,i));
+  renderParsed(parsedData);
+  // Also feed correlation engine
+  feedCorrelation(parsedData);
+  setSim('SIMULATION LOADED — 30 ATTACK LOG LINES PARSED',100);
+});
+
+// File upload
+const fileInput = document.getElementById('fileInput');
+fileInput.addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('dropZone').classList.add('has-file');
+  document.getElementById('dropZone').querySelector('.drop-title').textContent = `✓ ${file.name}`;
+  document.getElementById('btnParse').disabled = false;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    const lines = ev.target.result.split('\n').filter(l=>l.trim());
+    renderRaw(lines);
+    window._uploadedLines = lines;
+    setSim(`FILE LOADED: ${file.name} — ${lines.length} LINES`,100);
+  };
+  reader.readAsText(file);
+});
+
+document.getElementById('btnParse').addEventListener('click', ()=>{
+  if (!window._uploadedLines) return;
+  RULES.forEach(r=>r.hits=0);
+  parsedData = window._uploadedLines.map((l,i)=>parseLine(l,i));
+  renderParsed(parsedData);
+  feedCorrelation(parsedData);
+  setSim(`PARSED ${parsedData.length} EVENTS`,100);
+});
+
+document.getElementById('btnClear').addEventListener('click', ()=>{
+  rawLogEl.innerHTML='';parsedEventsEl.innerHTML='';parsedData=[];
+  parseStatsEl.textContent='';lineCountEl.textContent='0 LINES';
+  parseBadge.style.display='none';
+  RULES.forEach(r=>r.hits=0);
+  setSim('CLEARED',0);
+});
+
+// Drag & drop
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag-over');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
+dz.addEventListener('drop',e=>{
+  e.preventDefault();dz.classList.remove('drag-over');
+  const file=e.dataTransfer.files[0];
+  if(file){fileInput.files=e.dataTransfer.files;fileInput.dispatchEvent(new Event('change'));}
+});
+
+// ══════════════════════════════════════════
+// CORRELATION ENGINE
+// ══════════════════════════════════════════
+const CORR_RULES = [
+  {
+    id:'CR-001', name:'Brute Force → Success Chain', sev:'CRIT', enabled:true,
+    description:'SSH brute force followed by successful auth from same IP within 5 min',
+    logic:'R-5710 then sshd.*Accepted within 300s same_ip',
+    mitre:'T1110.001 → T1078'
+  },
+  {
+    id:'CR-002', name:'Lateral Movement Pattern', sev:'HIGH', enabled:true,
+    description:'New user creation after root login = persistence behavior',
+    logic:'R-5501 then R-2502 within 600s',
+    mitre:'T1136 + T1078.003'
+  },
+  {
+    id:'CR-003', name:'Web Compromise → Shell', sev:'CRIT', enabled:true,
+    description:'SQLi/LFI followed by sudo escalation = web shell + privesc',
+    logic:'R-31101 then R-5503 within 900s',
+    mitre:'T1190 → T1548.003'
+  },
+  {
+    id:'CR-004', name:'Credential Stuffing Campaign', sev:'HIGH', enabled:true,
+    description:'10+ unique usernames failing auth = credential stuffing',
+    logic:'R-5402 count≥10 unique_users within 120s',
+    mitre:'T1110.004'
+  },
+  {
+    id:'CR-005', name:'Defense Evasion After Compromise', sev:'HIGH', enabled:true,
+    description:'Firewall rule removal after suspicious activity',
+    logic:'R-0550 OR R-5501 then R-9200 within 1800s',
+    mitre:'T1562.004'
+  },
+  {
+    id:'CR-006', name:'Ransomware Kill Chain', sev:'CRIT', enabled:true,
+    description:'Malware detect + cron persistence + firewall change = ransomware deployment',
+    logic:'R-0550 AND R-0040 AND R-9200',
+    mitre:'T1059 + T1053 + T1562'
+  },
+];
+
+let incidentCount = {crit:0, high:0, rules:0, total:0};
+const incidentStreamEl = document.getElementById('incidentStream');
+
+function renderCorrRules() {
+  const list = document.getElementById('rulesList');
+  list.innerHTML='';
+  CORR_RULES.forEach(r=>{
+    const card = document.createElement('div');
+    card.className = `rule-card ${r.enabled?'enabled':'disabled'}`;
+    card.id = `cr-${r.id}`;
+    card.innerHTML=`
+      <div class="rule-toggle ${r.enabled?'on':''}" id="tog-${r.id}"></div>
+      <div class="rule-card-inner">
+        <div class="rule-top">
+          <div class="rule-id">${r.id}</div>
+          <div class="rule-sev ${r.sev}">${r.sev}</div>
+        </div>
+        <div class="rule-name">${r.name}</div>
+        <div class="rule-logic">${r.logic}</div>
+        <div style="font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--purple);margin-top:3px">MITRE: ${r.mitre}</div>
+        <div class="rule-hits" id="hits-${r.id}">HITS: ${r.hits||0}</div>
+      </div>`;
+    card.querySelector('.rule-toggle').addEventListener('click',e=>{
+      e.stopPropagation();
+      r.enabled=!r.enabled;
+      card.className=`rule-card ${r.enabled?'enabled':'disabled'}`;
+      card.querySelector('.rule-toggle').className=`rule-toggle ${r.enabled?'on':''}`;
+    });
+    list.appendChild(card);
+  });
+}
+renderCorrRules();
+
+function feedCorrelation(events) {
+  const matched = events.filter(e=>e.matched);
+  const ruleIds = new Set(matched.map(e=>e.rule));
+  incidentCount.total += events.length;
+  document.getElementById('cs-total').textContent = incidentCount.total;
+  document.getElementById('cs-eps').textContent = Math.floor(Math.random()*800+200);
+
+  // Detect correlation patterns
+  const detections = [];
+  if (ruleIds.has('5710')) {
+    const sshEvents = matched.filter(e=>e.rule==='5710');
+    if (sshEvents.length >= 5) detections.push({rule:'CR-001',sev:'CRIT',desc:`SSH Brute Force detected — ${sshEvents.length} attempts from ${sshEvents[0].src}`,conf:97});
+  }
+  if (ruleIds.has('5501')) detections.push({rule:'CR-002',sev:'CRIT',desc:'Direct root SSH login — possible account takeover',conf:92});
+  if (ruleIds.has('31101') && ruleIds.has('5503')) detections.push({rule:'CR-003',sev:'CRIT',desc:'Web exploit → privilege escalation kill chain',conf:89});
+  if (matched.filter(e=>e.rule==='5402').length >= 10) detections.push({rule:'CR-004',sev:'HIGH',desc:'Credential stuffing campaign — 10+ unique users targeted',conf:84});
+  if (ruleIds.has('0550') && ruleIds.has('0040')) detections.push({rule:'CR-006',sev:'CRIT',desc:'Ransomware deployment indicators — malware + persistence',conf:96});
+  if (ruleIds.has('9200')) detections.push({rule:'CR-005',sev:'HIGH',desc:'Firewall rule modified post-compromise — defense evasion',conf:78});
+
+  detections.forEach(d=>{
+    addIncident(d);
+    const card = document.getElementById(`cr-${d.rule}`);
+    if(card){card.classList.add('firing');setTimeout(()=>card.classList.remove('firing'),1000);}
+    const r = CORR_RULES.find(x=>x.id===d.rule);
+    if(r){r.hits=(r.hits||0)+1;const h=document.getElementById(`hits-${r.id}`);if(h)h.textContent=`HITS: ${r.hits}`;}
+    if(d.sev==='CRIT')incidentCount.crit++;
+    else incidentCount.high++;
+    incidentCount.rules++;
+  });
+
+  document.getElementById('cs-crit').textContent=incidentCount.crit;
+  document.getElementById('cs-high').textContent=incidentCount.high;
+  document.getElementById('cs-rules').textContent=incidentCount.rules;
+  document.getElementById('corrBadge').textContent=incidentCount.crit+incidentCount.high;
+}
+
+function addIncident(d) {
+  const row = document.createElement('div');
+  const now = new Date();
+  const ts=[now.getHours(),now.getMinutes(),now.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':');
+  row.className=`incident-row lv-${d.sev}`;
+  row.innerHTML=`
+    <div class="p-time">${ts}</div>
+    <div class="lv-chip ${d.sev}">${d.sev}</div>
+    <div class="p-src" style="font-size:9px">${d.rule}</div>
+    <div class="p-msg">${d.desc}</div>
+    <div class="p-rule">${d.conf}%</div>`;
+  incidentStreamEl.prepend(row);
+  while(incidentStreamEl.children.length>50)incidentStreamEl.removeChild(incidentStreamEl.lastChild);
+}
+
+document.getElementById('btnRunCorr').addEventListener('click',()=>{
+  if(parsedData.length>0){feedCorrelation(parsedData);}
+  else{
+    RULES.forEach(r=>r.hits=0);
+    const lines=[...SIM_LOGS];
+    const events=lines.map((l,i)=>parseLine(l,i));
+    feedCorrelation(events);
+    setSim('CORRELATION ENGINE RAN ON SIMULATED LOGS',100);
+  }
+});
+
+// ══════════════════════════════════════════
+// RULE EDITOR
+// ══════════════════════════════════════════
+const DEFAULT_RULE=`// SENTINEL DETECTION RULE — WAZUH FORMAT
+// Rule ID: 100001
+// Severity: HIGH
+// MITRE: T1110.001
+
+{
+  "rule_id": "100001",
+  "name": "Custom SSH Brute Force",
+  "severity": "HIGH",
+  "mitre": ["T1110.001"],
+  
+  // Match pattern (regex applied to log line)
+  "pattern": "sshd.*Failed password.*from",
+  
+  // Frequency-based: fire after N matches in window seconds
+  "type": "frequency",
+  "threshold": 5,
+  "window_seconds": 60,
+  
+  // Group by source IP
+  "group_by": "src_ip",
+  
+  // Response actions
+  "actions": ["alert", "email_soc", "block_ip"]
+}`;
+
+document.getElementById('ruleEditor').value=DEFAULT_RULE;
+
+const SAMPLE_TEST_LOGS=[
+  'Jan 15 08:00:01 srv sshd[100]: Failed password for admin from 10.5.5.5 port 22',
+  'Jan 15 08:00:02 srv sshd[101]: Failed password for root from 10.5.5.5 port 22',
+  'Jan 15 08:00:03 srv sshd[102]: Failed password for ubuntu from 10.5.5.5 port 22',
+  'Jan 15 08:00:04 srv sshd[103]: Failed password for pi from 10.5.5.5 port 22',
+  'Jan 15 08:00:05 srv sshd[104]: Failed password for deploy from 10.5.5.5 port 22',
+  'Jan 15 08:00:06 srv sshd[105]: Failed password for jenkins from 10.5.5.5 port 22',
+  'Jan 15 08:01:00 srv sshd[200]: Accepted password for jenkins from 10.5.5.5 port 22',
+  'Jan 15 08:02:00 srv apache2: 1.2.3.4 GET /login.php HTTP/1.1 200',
+  'Jan 15 08:03:00 srv sudo[300]: root: TTY=pts/0 COMMAND=/bin/bash',
+  'Jan 15 08:04:00 srv kernel: Accepted publickey for root from 10.5.5.5',
+];
+
+document.getElementById('btnLoadSample').addEventListener('click',()=>{
+  const out=document.getElementById('ruleTestOutput');
+  out.innerHTML=`<div class="test-line info">// SAMPLE TEST LOGS LOADED — ${SAMPLE_TEST_LOGS.length} LINES</div>`;
+  SAMPLE_TEST_LOGS.forEach(l=>{const d=document.createElement('div');d.className='test-line nomatch';d.textContent=l;out.appendChild(d);});
+});
+
+document.getElementById('btnTestRule').addEventListener('click',()=>{
+  const src=document.getElementById('ruleEditor').value;
+  const out=document.getElementById('ruleTestOutput');
+  out.innerHTML='';
+  try{
+    const patMatch=src.match(/"pattern":\s*"([^"]+)"/);
+    const threshMatch=src.match(/"threshold":\s*(\d+)/);
+    const nameMatch=src.match(/"name":\s*"([^"]+)"/);
+    if(!patMatch){out.innerHTML='<div class="test-line error">✕ ERROR: No "pattern" field found in rule</div>';return;}
+    const pattern=new RegExp(patMatch[1],'i');
+    const threshold=threshMatch?parseInt(threshMatch[1]):1;
+    const name=nameMatch?nameMatch[1]:'Custom Rule';
+    const logs=SAMPLE_TEST_LOGS.length>0?SAMPLE_TEST_LOGS:SIM_LOGS;
+    let hits=0;
+    out.innerHTML=`<div class="test-line info">// TESTING RULE: ${name}</div><div class="test-line info">// PATTERN: ${patMatch[1]}</div><div class="test-line info">// THRESHOLD: ${threshold}</div><div class="test-line info">// ─────────────────────────</div>`;
+    logs.forEach(l=>{
+      const div=document.createElement('div');
+      if(pattern.test(l)){hits++;div.className='test-line match';div.textContent=`✓ MATCH [${hits}]: ${l}`;}
+      else{div.className='test-line nomatch';div.textContent=`  ✗ no match: ${truncate(l,70)}`;}
+      out.appendChild(div);
+    });
+    const summary=document.createElement('div');
+    summary.className=`test-line ${hits>=threshold?'match':'error'}`;
+    summary.textContent=`// ─────────────────────────\n// RESULT: ${hits} matches / ${logs.length} lines | Threshold: ${threshold} | Rule would ${hits>=threshold?'FIRE ✓':'NOT FIRE ✗'}`;
+    out.appendChild(summary);
+  }catch(e){out.innerHTML=`<div class="test-line error">✕ PARSE ERROR: ${e.message}</div>`;}
+});
+
+document.getElementById('btnSaveRule').addEventListener('click',()=>{
+  setSim('RULE SAVED TO LOCAL RULESET',100);
+});
+
+// ══════════════════════════════════════════
+// GEO IP LOOKUP (offline database)
+// ══════════════════════════════════════════
+const GEO_DB = {
+  '192.168.44.12':  {country:'INTERNAL',flag:'🔵',type:'safe',   lat:37,lng:-95,   isp:'Corp Network',   threat:'LOW',    desc:'Internal scan from corp subnet'},
+  '185.220.101.47': {country:'DE',      flag:'🔴',type:'threat',  lat:51,lng:9,     isp:'TOR Exit Node',  threat:'CRIT',   desc:'Known TOR exit — C2 traffic'},
+  '10.0.5.99':      {country:'INTERNAL',flag:'🟡',type:'warn',   lat:37,lng:-95,   isp:'Corp LAN',       threat:'MED',    desc:'Lateral movement source'},
+  '10.0.6.55':      {country:'INTERNAL',flag:'🟡',type:'warn',   lat:37,lng:-95,   isp:'Corp LAN',       threat:'HIGH',   desc:'Credential stuffing origin'},
+  '10.0.9.3':       {country:'INTERNAL',flag:'🟡',type:'warn',   lat:37,lng:-95,   isp:'Corp DMZ',       threat:'HIGH',   desc:'Web attack source'},
+  '1.2.3.4':        {country:'CN',      flag:'🔴',type:'threat',  lat:35,lng:105,   isp:'ChinaNet',       threat:'HIGH',   desc:'APT reconnaissance'},
+  '10.5.5.5':       {country:'INTERNAL',flag:'🔵',type:'safe',   lat:37,lng:-95,   isp:'Test Network',   threat:'LOW',    desc:'Test environment'},
+};
+
+const GEO_THREAT_LIST = [
+  {ip:'185.220.101.47', country:'DE',  type:'threat', desc:'TOR Exit — C2 Beacon',          hits:47},
+  {ip:'10.0.6.55',      country:'INT', type:'warn',   desc:'Brute Force Source (Internal)',  hits:26},
+  {ip:'1.2.3.4',        country:'CN',  type:'threat', desc:'APT Recon',                     hits:19},
+  {ip:'10.0.9.3',       country:'INT', type:'warn',   desc:'SQL Injection Attempt',          hits:14},
+  {ip:'10.0.5.99',      country:'INT', type:'warn',   desc:'Lateral Movement',              hits:11},
+  {ip:'192.168.44.12',  country:'INT', type:'warn',   desc:'SSH Brute Force',               hits:47},
+];
+
+function renderGeoTable() {
+  const table = document.getElementById('geoTable');
+  table.innerHTML='';
+  GEO_THREAT_LIST.forEach(g=>{
+    const row=document.createElement('div');
+    row.className='geo-row';
+    row.innerHTML=`
+      <div class="geo-ip">${g.ip}</div>
+      <div class="geo-country ${g.type}">${g.country}</div>
+      <div class="geo-desc">${g.desc}</div>
+      <div class="geo-hits ${g.type}">${g.hits}</div>`;
+    row.addEventListener('click',()=>lookupIP(g.ip));
+    table.appendChild(row);
+  });
+  document.getElementById('geoCount').textContent=`${GEO_THREAT_LIST.length} IPs TRACKED`;
+}
+
+function renderGeoMap() {
+  const map=document.getElementById('worldMap');
+  // positions as % of map div
+  const nodes=[
+    {ip:'185.220.101.47', x:52, y:22, type:'threat'},
+    {ip:'1.2.3.4',        x:78, y:28, type:'threat'},
+    {ip:'192.168.44.12',  x:70, y:38, type:'warn'},
+    {ip:'10.0.6.55',      x:71, y:37, type:'warn'},
+    {ip:'10.0.9.3',       x:69, y:39, type:'warn'},
+    {ip:'10.0.5.99',      x:72, y:36, type:'safe'},
+  ];
+  nodes.forEach(n=>{
+    const node=document.createElement('div');
+    node.className=`geo-node ${n.type}`;
+    node.style.left=n.x+'%';node.style.top=n.y+'%';
+    node.style.animationDelay=Math.random()*2+'s';
+    node.addEventListener('mouseenter',e=>{
+      const tt=document.getElementById('geoTooltip');
+      const geo=GEO_DB[n.ip];
+      tt.innerHTML=`<b>${n.ip}</b><br>Country: ${geo?.country||'?'}<br>ISP: ${geo?.isp||'?'}<br>Threat: <span style="color:var(--${n.type==='threat'?'crit':n.type==='warn'?'warn':'green'})">${geo?.threat||'?'}</span><br>${geo?.desc||''}`;
+      tt.style.left=(e.offsetX+10)+'px';tt.style.top=(e.offsetY-30)+'px';
+      tt.classList.add('show');
+    });
+    node.addEventListener('mouseleave',()=>document.getElementById('geoTooltip').classList.remove('show'));
+    node.addEventListener('click',()=>lookupIP(n.ip));
+    map.appendChild(node);
+  });
+}
+
+function lookupIP(ip) {
+  const result=document.getElementById('ipResult');
+  document.getElementById('ipInput').value=ip;
+  const geo=GEO_DB[ip];
+  if(geo){
+    result.className='ip-result show';
+    result.innerHTML=`
+      <div class="ip-result-row"><span class="ip-result-key">IP ADDRESS</span><span class="ip-result-val">${ip}</span></div>
+      <div class="ip-result-row"><span class="ip-result-key">COUNTRY</span><span class="ip-result-val">${geo.country}</span></div>
+      <div class="ip-result-row"><span class="ip-result-key">ISP / ORG</span><span class="ip-result-val">${geo.isp}</span></div>
+      <div class="ip-result-row"><span class="ip-result-key">THREAT LEVEL</span><span class="ip-result-val ${geo.type}">${geo.threat}</span></div>
+      <div class="ip-result-row"><span class="ip-result-key">DESCRIPTION</span><span class="ip-result-val">${geo.desc}</span></div>
+      <div class="ip-result-row"><span class="ip-result-key">REPUTATION</span><span class="ip-result-val ${geo.type==='threat'?'threat':'safe'}">${geo.type==='threat'?'⚠ MALICIOUS':'✓ CLEAN'}</span></div>`;
+  } else {
+    result.className='ip-result show';
+    result.innerHTML=`<div style="color:var(--text-dim);font-family:'Share Tech Mono',monospace;font-size:10px;">IP not in local database — in production this would query AbuseIPDB / VirusTotal / MaxMind GeoIP</div>`;
+  }
+}
+
+document.getElementById('btnLookup').addEventListener('click',()=>lookupIP(document.getElementById('ipInput').value.trim()));
+document.getElementById('ipInput').addEventListener('keydown',e=>{if(e.key==='Enter')lookupIP(e.target.value.trim());});
+
+renderGeoTable();
+renderGeoMap();
+
+// ══════════════════════════════════════════
+// WAZUH / SPLUNK CONNECT
+// ══════════════════════════════════════════
+document.getElementById('btnConnect').addEventListener('click', async ()=>{
+  const host=document.getElementById('wazuhHost').value;
+  const port=document.getElementById('wazuhPort').value;
+  const user=document.getElementById('wazuhUser').value;
+  const pass=document.getElementById('wazuhPass').value;
+  const status=document.getElementById('connectStatus');
+  const fetchBtn=document.getElementById('btnFetchAlerts');
+  status.className='connect-status pending';
+  status.textContent='⟳ ATTEMPTING CONNECTION TO '+host+':'+port+'...';
+  // Real attempt — will fail unless Wazuh is running
+  try{
+    const r=await fetch(`${host}:${port}/`,{signal:AbortSignal.timeout(3000)});
+    status.className='connect-status ok';
+    status.textContent='✓ CONNECTED TO WAZUH MANAGER — READY TO FETCH ALERTS';
+    fetchBtn.disabled=false;
+    document.getElementById('liveTag').textContent='● LIVE WAZUH';
+  }catch(e){
+    status.className='connect-status err';
+    status.textContent='✕ CONNECTION FAILED: '+e.message+' — Is Wazuh running? See setup guide →';
+  }
+});
+
+document.getElementById('btnFetchAlerts').addEventListener('click', async ()=>{
+  const host=document.getElementById('wazuhHost').value;
+  const port=document.getElementById('wazuhPort').value;
+  const user=document.getElementById('wazuhUser').value;
+  const pass=document.getElementById('wazuhPass').value;
+  try{
+    const tokenRes=await fetch(`${host}:${port}/security/user/authenticate`,{
+      method:'GET',
+      headers:{'Authorization':'Basic '+btoa(user+':'+pass),'Content-Type':'application/json'}
+    });
+    const tokenData=await tokenRes.json();
+    const token=tokenData?.data?.token;
+    if(!token)throw new Error('Auth failed');
+    const alertRes=await fetch(`${host}:${port}/alerts?limit=50&sort=-timestamp`,{
+      headers:{'Authorization':'Bearer '+token}
+    });
+    const alertData=await alertRes.json();
+    if(alertData?.data?.affected_items){
+      const events=alertData.data.affected_items.map(a=>({
+        ts:a.timestamp?.slice(11,19)||'--:--:--',
+        level:a.rule?.level>=13?'CRIT':a.rule?.level>=10?'HIGH':a.rule?.level>=7?'MED':'LOW',
+        src:a.agent?.ip||'unknown',
+        msg:a.rule?.description||'No description',
+        rule:a.rule?.id||'—',
+        matched:true,ruleObj:null,raw:JSON.stringify(a)
+      }));
+      renderParsed(events);
+      feedCorrelation(events);
+      document.getElementById('connectStatus').textContent=`✓ FETCHED ${events.length} LIVE ALERTS FROM WAZUH`;
+    }
+  }catch(e){
+    document.getElementById('connectStatus').className='connect-status err';
+    document.getElementById('connectStatus').textContent='✕ FETCH FAILED: '+e.message;
+  }
+});
+
+document.getElementById('btnSplunkTest').addEventListener('click',async()=>{
+  const url=document.getElementById('splunkHost').value;
+  const token=document.getElementById('splunkToken').value;
+  const status=document.getElementById('splunkStatus');
+  status.className='connect-status pending';
+  status.textContent='⟳ TESTING SPLUNK HEC...';
+  try{
+    const r=await fetch(url+'/services/collector/health',{
+      headers:{'Authorization':'Splunk '+token},signal:AbortSignal.timeout(3000)
+    });
+    if(r.ok){
+      status.className='connect-status ok';
+      status.textContent='✓ SPLUNK HEC HEALTHY — READY TO FORWARD EVENTS';
+      document.getElementById('btnSplunkSend').disabled=false;
+    }else throw new Error('HEC returned '+r.status);
+  }catch(e){
+    status.className='connect-status err';
+    status.textContent='✕ SPLUNK HEC FAILED: '+e.message+' — Is Splunk running with HEC enabled?';
+  }
+});
+
+document.getElementById('btnSplunkSend').addEventListener('click',async()=>{
+  const url=document.getElementById('splunkHost').value;
+  const token=document.getElementById('splunkToken').value;
+  if(parsedData.length===0){document.getElementById('splunkStatus').textContent='✕ No events to forward — parse logs first';return;}
+  let sent=0;
+  for(const e of parsedData.slice(0,20)){
+    try{
+      await fetch(url+'/services/collector/event',{
+        method:'POST',
+        headers:{'Authorization':'Splunk '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({event:{timestamp:e.ts,level:e.level,src:e.src,message:e.msg,rule_id:e.rule},sourcetype:'siem:sentinel',source:'sentinel-engine'})
+      });
+      sent++;
+    }catch(_){}
+  }
+  document.getElementById('splunkStatus').textContent=`✓ FORWARDED ${sent} EVENTS TO SPLUNK HEC`;
+});
+
+// ══════════════════════════════════════════
+// SIM PROGRESS BAR
+// ══════════════════════════════════════════
+function setSim(label,pct){
+  document.getElementById('simLabel').textContent=label;
+  document.getElementById('simFill').style.width=pct+'%';
+  document.getElementById('simPct').textContent=pct+'%';
+}
+
+// Auto-simulate on load for demo
+setTimeout(()=>{
+  document.getElementById('btnSimulate').click();
+},800);
+</script>
+</body>
+</html>

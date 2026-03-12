@@ -1,0 +1,19 @@
+<!--
+  WAZUH INTEGRATION CONFIG
+  Add this block to /var/ossec/etc/ossec.conf
+  This makes Wazuh POST every alert to your Sentinel backend
+-->
+
+<ossec_config>
+  <integration>
+    <name>custom-webhook</name>
+    <hook_url>http://YOUR-SENTINEL-IP:8000/api/wazuh/ingest</hook_url>
+    <level>3</level>  <!-- minimum alert level to forward (3=low, 10=high, 13=critical) -->
+    <alert_format>json</alert_format>
+  </integration>
+</ossec_config>
+
+<!--
+  ALTERNATIVELY: tail Wazuh alerts file directly using the wazuh_tail.py script
+  Location: /var/ossec/logs/alerts/alerts.json
+-->
