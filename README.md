@@ -1,45 +1,35 @@
-# SENTINEL SIEM — Enterprise Cybersecurity Project
-## Wazuh + Python FastAPI + Real-Time Correlation Engine
+# Sentinel SIEM — Lightweight Security Information and Event Management Platform
 
-### Quick Start (3 commands)
-```bash
-cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-```
-Then open frontend/index.html in your browser, enter http://localhost:8000, click CONNECT.
+Sentinel SIEM is a lightweight **Security Information and Event Management (SIEM)** platform designed to simulate real-world SOC (Security Operations Center) workflows.
 
-### Files
-- backend/main.py                  FastAPI server: log parser, correlation engine, GeoIP, WebSocket
-- backend/requirements.txt         pip dependencies
-- backend/wazuh_tail.py            Stream live Wazuh alerts.json to backend
-- backend/wazuh_ossec_config.xml   Paste into /var/ossec/etc/ossec.conf
-- frontend/index.html              Dashboard (connects to Python backend)
-- frontend/dashboard-v1.html       Standalone snow dashboard (no backend needed)
-- frontend/dashboard-v2-engine.html Full engine demo (no backend needed)
-- SENTINEL_SIEM_Guide.docx         Complete build guide + resume talking points
+It demonstrates **log ingestion, detection engineering, correlation rules, and real-time dashboard monitoring** using a modern web-based interface.
 
-### API Endpoints
-GET  /                Health check
-GET  /api/stats       Live stats
-GET  /api/events      Recent events
-GET  /api/incidents   Correlated incidents
-POST /api/upload      Upload log file
-POST /api/simulate    Inject sample attack logs
-POST /api/wazuh/ingest  Wazuh webhook endpoint
-WS   /ws              Real-time WebSocket stream
+---
 
-### Tech Stack
-Python · FastAPI · WebSocket · Regex Detection Engine · GeoIP · Wazuh · Splunk HEC
+## Overview
 
-Sentinel SIEM
+Sentinel SIEM provides a simplified implementation of how modern SIEM platforms operate.
 
-A lightweight Security Information and Event Management (SIEM) platform
-with log parsing, detection rules, and real-time dashboard.
+The system ingests security logs, applies detection rules, correlates suspicious activity, and visualizes incidents through a SOC-style dashboard.
 
-Features:
-- FastAPI backend
-- WebSocket event streaming
-- Detection rule engine
-- Wazuh integration
-- SOC dashboard
+This project is designed for **cybersecurity learning, detection engineering experimentation, and blue-team portfolio demonstration.**
+
+---
+
+## Key Features
+
+### Log Parsing Engine
+
+* Parses logs from common formats:
+
+  * Syslog
+  * Linux auth logs
+  * JSON logs
+  * Apache logs
+  * Windows event style logs
+* Extracts:
+
+  * timestamps
+  * source IP
+  * severity
+  * ev
