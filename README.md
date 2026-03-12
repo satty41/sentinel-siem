@@ -31,3 +31,15 @@ WS   /ws              Real-time WebSocket stream
 
 ### Tech Stack
 Python · FastAPI · WebSocket · Regex Detection Engine · GeoIP · Wazuh · Splunk HEC
+
+Sentinel SIEM
+
+A lightweight Security Information and Event Management (SIEM) platform
+with log parsing, detection rules, and real-time dashboard.
+
+Features:
+- FastAPI backend
+- WebSocket event streaming
+- Detection rule engine
+- Wazuh integration
+- SOC dashboard
